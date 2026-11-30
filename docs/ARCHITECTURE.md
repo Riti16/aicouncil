@@ -1,0 +1,361 @@
+# AI Council: Architecture
+
+AI Council puts a decision in front of specialised agents who argue it from opposed
+perspectives, and an independent Judge who rules on the merits. The project has to show
+two things: that the debate is real (agents attack specific claims and change their
+minds for stated reasons) and that the council produces measurably better decisions
+than a single model, at a cost we can quantify.
+
+Status: **Phases 1–4 implemented**: framing, web research, independent opening
+statements, cross-examination and revision rounds, the Judge, the evaluation harness,
+and the web interface. Everything runs on free model tiers.
+
+---
+
+## 1. Execution flow
+
+```
+START
+  │
+  ▼
+frame_problem ─────────── Framer: neutral restatement, options, hidden assumptions, gaps
+  │
+  ▼
+research ──────────────── web search → shared evidence ledger (E-1, E-2, …)
+  │
+  ├─ Send ─► opening_statement × N      parallel, isolated: each member sees only the
+  │                                      question, frame and ledger
+  ▼
+close_round ◄──────────────────────────────────────────────┐   (join)
+  │                                                         │
+  ├─ debate still moving and round < max_rounds?            │
+  │     │ yes                                               │
+  │     ├─ Send ─► cross_examine × N    each member sees the others' current positions
+  │     ▼                               and issues 1–3 challenges at specific claim ids
+  │   exchange_challenges (join)                            │
+  │     ├─ Send ─► respond_and_revise × N   each member sees only the challenges aimed at
+  │     │                                   it; concedes or rebuts, then revises ───────┘
+  │ no
+  ▼
+judge ─────────────────── Verdict
+  │
+  ▼
+END
+```
+
+A default run has one debate round: 1 framing + 1 research + N opening + N
+cross-examination + up to N revision calls + 1 Judge, so 15 calls with four members.
+Later rounds (`--rounds`) run only while something is still moving.
+
+**One change from the original sketch:** the Customer runs in parallel with the other
+three rather than after them. In the opening round every member should commit to a
+position before seeing anyone else's, otherwise later speakers anchor on earlier ones
+and the council loses the independent signal it exists to produce. Interaction happens
+in the debate rounds, where it is structured and traceable.
+
+**Why a framing step.** Four agents given a raw question will each answer a slightly
+different question. The Framer produces one shared `ProblemFrame` (decision statement,
+options including doing nothing, embedded assumptions, information gaps, success
+criteria) so they disagree about the answer, not the question. It is told not to take a
+position.
+
+---
+
+## 2. State schema
+
+`src/ai_council/state.py`
+
+| Field | Type | Reducer | Written by |
+|---|---|---|---|
+| `question` | `str` | overwrite | input |
+| `context` | `str \| None` | overwrite | input (optional background, e.g. budget, market notes) |
+| `frame` | `ProblemFrame` | overwrite | `frame_problem` |
+| `evidence` | `list[Evidence]` | overwrite | `research` |
+| `research_note` | `str \| None` | overwrite | `research` (why the ledger is empty, if it is) |
+| `assessments` | `list[AgentAssessment]` | **append** | `opening_statement` (round 0), `respond_and_revise` (round 1..n) |
+| `challenges` | `list[Challenge]` | **append** | `cross_examine` |
+| `responses` | `list[ChallengeResponse]` | **append** | `respond_and_revise` |
+| `round` | `int` | overwrite | `close_round` (last completed round) |
+| `verdict` | `Verdict` | overwrite | `judge` |
+| `calls` | `list[LLMCall]` | **append** | every node (tokens, latency, cost, request id) |
+
+Two decisions matter here:
+
+- **History is append-only.** `assessments` keeps every position from every round, tagged
+  with `round`, instead of overwriting. Position tracking in the UI, "who changed their
+  mind and why", and debate metrics all read from this list.
+- **Parallel branches get a payload, not the state.** `MemberTask` carries only what the
+  protocol lets a member see at that step. In the opening round a member cannot read
+  another member's statement because it is never handed one; when revising, it is
+  handed only the challenges aimed at it.
+
+### Data contracts
+
+`src/ai_council/schemas.py` separates what the model fills in (`*Output`) from what the
+graph stores (records with identity added in code).
+
+**`ClaimOutput` → `Claim`**: the unit of argument.
+
+| Field | Purpose |
+|---|---|
+| `statement` | one specific, checkable claim |
+| `claim_type` | `fact` / `assumption` / `prediction` / `opinion` |
+| `basis` | reasoning or evidence |
+| `evidence_ids` | ledger items that support it; unknown ids are stripped in code |
+| `source` | other citation: `"user context"` (only for what the user supplied), a named report, or `null` (= model memory) |
+| `confidence` | 0–1 |
+| `id` | assigned in code: `OPT-1`, `SKE-3`, … so debate and Judge can reference claims exactly |
+| `introduced_round`, `amended_round` | when the claim appeared and when it was last restated |
+
+**`AgentAssessment`** (one per member per round): `thesis`, `stance`
+(`support … oppose`), `confidence`, `claims`, `risks`, `conditions`,
+`would_change_my_mind`, `open_questions`, `recommendation`.
+`would_change_my_mind` makes each position falsifiable and gives challengers a target.
+After a debate round it also carries `revision_note`, `persuaded_by` (challenge ids),
+`withdrawn_claim_ids` (cumulative) and `unexplained_shift`.
+
+**`Evidence`**: `id` (`E-n`), `statement`, `sources` (title, url).
+
+**`Challenge`**: `id` (`CH1-SKE-2`), `round`, `challenger`, `target_claim_id`,
+`target_agent`, `kind` (counter_evidence / flawed_reasoning / unsupported_assumption /
+mislabelled_claim / missing_consideration), `severity`, `argument`, `evidence_ids`.
+
+**`ChallengeResponse`**: `challenge_id`, `responder`, `response` (concede /
+partially_concede / rebut), `reasoning`.
+
+**`Verdict`**: `label` (`go` / `conditional_go` / `no_go` /
+`insufficient_information`), `recommendation`, `rationale`, `confidence`,
+`debate_summary`, `argument_evaluations` (one per member: strength, best point, weakest point),
+`claim_rulings` (decisive / accepted / discounted / rejected, with reasons), `key_risks`
+with mitigations, `trade_offs`, `unresolved_disagreements`, `uncertainties`,
+`verdict_would_change_if`, `next_steps`.
+
+**`LLMCall`**: node, agent, model actually served, tokens, latency, estimated cost.
+
+---
+
+## 3. Agent interfaces
+
+`src/ai_council/agents/`
+
+```python
+@dataclass(frozen=True)
+class AgentSpec:            # a role is data, not code
+    id: str; name: str; title: str; claim_prefix: str
+    objective: str; lens: tuple[str, ...]; discipline: str; non_commercial_hint: str
+
+    challenge_duty: str     # what this member must go after in cross-examination
+
+class Framer:
+    def frame(question, context) -> (ProblemFrame, LLMCall)
+
+class Researcher:           # best effort: failures leave an empty ledger, with a note
+    def research(question, context, frame) -> (list[Evidence], LLMCall | None, note | None)
+
+class CouncilMember:
+    def opening_statement(question, context, frame, evidence) -> (AgentAssessment, LLMCall)
+    def cross_examine(..., own, others, names) -> (list[Challenge], LLMCall)
+    def respond_and_revise(..., own, challenges, names)
+        -> (AgentAssessment, list[ChallengeResponse], LLMCall | None)   # no call if unchallenged
+
+class Judge:
+    def rule(question, context, frame, evidence, assessments, challenges, responses, note) -> (Verdict, LLMCall)
+
+class LLMClient(Protocol):  # agents never import a vendor SDK
+    def generate(*, system, prompt, schema, effort, node, agent_id=None) -> LLMResult[T]
+
+class SupportsResearch(Protocol):  # optional; GeminiLLM implements it with Google Search grounding
+    def research(*, system, prompt, effort, node) -> ResearchResult
+```
+
+- **Adding a perspective** (Regulator, Engineer, Competitor) is one `AgentSpec` passed in
+  `members=`; the graph fans out to however many members it is given. Tests cover a
+  five-member roster.
+- **Providers** live in `llm/`: `OpenRouterLLM`, `GeminiLLM` and `AnthropicLLM`.
+  `create_llm()` picks the first with a key set (OpenRouter, Gemini, Claude). The
+  research and Judge steps can each use their own client (`research_llm`, `judge_llm`),
+  e.g. members on a free OpenRouter model, research on Gemini's Google Search.
+- **`OpenRouterLLM`** calls OpenRouter's chat-completions API over plain HTTP. It reads
+  each model's supported parameters from the public model list and picks the strongest
+  JSON mode available: strict JSON schema (with `provider.require_parameters`), else JSON
+  mode plus the schema in the prompt, else the schema in the prompt alone. It sends
+  `reasoning.effort` only to models that support it. A reply that fails validation gets
+  one repair attempt with the error quoted back. Free models are paced to 20 requests a
+  minute; a daily-quota 429 fails at once with `quota_exhausted`, and the CLI checks the
+  key's remaining free requests before starting. No identifying headers are sent.
+- **`GeminiLLM`** calls Gemini (`gemini-4-hydrogen` by default) through
+  `models.generate_content` with the Pydantic schema sent as `response_json_schema`
+  (refs inlined) and the reply validated against the same model. Council effort maps to
+  `thinking_level`; a model that rejects thinking settings is retried without them.
+  Rate-limit and server errors are retried with backoff. Safety blocks, truncation,
+  invalid JSON and API errors raise `CouncilLLMError`.
+- **`AnthropicLLM`** calls Claude (`claude-opus-5-5` by default) through
+  `beta.messages.parse` with the Pydantic schema as the structured-output format,
+  per-role `effort` (framing `low`, members `medium`, Judge `high`), and server-side
+  refusal fallbacks so a safety decline on one call does not sink the run. Refusals,
+  truncation and unparsable output raise `CouncilLLMError`.
+- **Tests** substitute a scripted `LLMClient`, so the graph runs offline and
+  deterministically.
+
+### How the design enforces the four capabilities
+
+| Capability | Mechanism |
+|---|---|
+| **A. Agents disagree** | Opposed objectives per role; prompts say a member's value is what *others* will miss, not balance; independent opening statements; every challenge must target another member's claim id (own, withdrawn or unknown targets are dropped in code); role-specific challenge duties |
+| **B. Evidence-backed** | Every claim typed fact/assumption/prediction/opinion; a shared evidence ledger from live web search; claims and challenges cite ledger ids, and ids that do not exist are stripped; the Judge is told unsourced facts come from memory |
+| **C. Minds can change** | Every challenge gets concede / partially concede / rebut with reasons; claims are withdrawn, amended (same id) or added; a stance change must cite a challenge the member actually received, otherwise it is flagged `unexplained_shift` for the Judge |
+| **D. No majority vote** | Judge told members are advocates, not independent votes; rules per claim and per argument; sees withdrawn claims, unanswered challenges and position history; no vote tally is computed or shown |
+
+---
+
+## 4. The debate protocol
+
+The failure mode of multi-agent debate is five paragraphs that politely "build on" each
+other. The protocol prevents that by making every interaction **target a claim id** and
+every revision **cite the challenge that caused it**. All ids are assigned and checked
+in code, so the model cannot invent a target, a citation or a claim.
+
+**`research`** (once, before opening statements). One Gemini call with Google Search
+grounding answers the frame's key questions; each grounded sentence becomes a ledger
+item with the pages that support it. It is a separate call because structured output and
+search do not combine reliably in one request, and a shared ledger stops members arguing
+past each other with different "facts". If the provider cannot search, or the search
+fails or hits a quota, the council proceeds with an empty ledger and the Judge is told why.
+
+**`cross_examine`** (parallel). Each member sees the other members' current positions and
+issues 1–3 challenges. Role duties keep the pressure where it matters: the Skeptic goes
+after the strongest claim for acting, the Economist audits numbers, the Customer audits
+demand and willingness-to-pay claims, the Optimist goes after the most consequential
+risk claim. Challenges aimed at the member's own claims, withdrawn claims or ids that
+don't exist are dropped.
+
+**`respond_and_revise`** (parallel). Each member sees only the challenges aimed at it,
+answers each one (concede / partially concede / rebut, with reasoning), then withdraws,
+amends (keeping the id) or adds claims and restates its position. New claims never reuse
+a retired id. A stance change must list, in `persuaded_by`, a challenge the member
+received; otherwise the position is flagged `unexplained_shift`, which the Judge sees.
+A member nobody challenged keeps its position without a model call.
+
+**`close_round` → continue?** Another round runs only while `round < max_rounds` and the
+last round changed something: a stance, or a withdrawn, amended or new claim.
+
+**`judge`** sees the ledger, final positions, the claims withdrawn along the way, the
+transcript of challenges and responses (including unanswered ones), and each member's
+stance history. The run record adds `DebateStats` (challenges, concessions, rebuttals,
+unanswered, withdrawals, stance changes, unexplained shifts) for Phase 3.
+
+---
+
+## 5. Phase 3: evaluation (implemented in `src/ai_council/eval/`)
+
+The question: **does the council make better decisions than a single model, and is the
+improvement worth the cost?** Answering it honestly needs controls for the obvious
+confound, which is that the council spends more compute.
+
+**Arms** (same model, same output schema, so outputs are directly comparable):
+
+1. **Single agent**: one call returns a `Verdict`.
+2. **Single agent, compute-matched**: one model given a token budget comparable to the
+   council's and asked to consider multiple perspectives. Separates "more thinking" from
+   "multiple agents".
+3. **Council, no debate**: Phase 1 output (an ablation isolating the debate's value).
+4. **Council with debate**: Phase 2.
+
+**Benchmark** (40–60 scenarios across business, product, career, policy and technical
+decisions), each with a reference assessment written or reviewed by a person:
+the considerations and risks a strong analysis must surface, known facts, and where one
+exists, a defensible answer. It includes trap cases: a false premise in the question, a
+misleading statistic in the context, and a "too good to be true" plan, to test whether
+critical thinking actually happens. Scenarios with outcomes the model may have memorised
+are kept to a labelled minority.
+
+**Metrics**
+
+| Metric | Measurement |
+|---|---|
+| Risk identification | recall of the reference checklist's risks and considerations |
+| Factual accuracy | sample claims labelled `fact` and verify them; hallucination rate |
+| Label honesty and calibration | share of `fact` claims that hold up; Brier score of claim confidence |
+| Trap detection | did the output catch the planted flaw? |
+| Decision quality | blind pairwise preference by human reviewers, plus a rubric-based LLM judge run in both orders |
+| Consistency | k=5 runs per scenario: verdict-label agreement and verdict stability |
+| Debate dynamics | challenges per claim, concession rate, stance changes with valid citations, rounds to convergence |
+| Cost and latency | from `LLMCall` telemetry, per run |
+
+The LLM judge is validated against the human labels on a subset (agreement reported)
+before it is trusted on the rest. Results are paired by scenario, reported with
+bootstrap confidence intervals, and broken down by category so the report shows where
+the council helps, where it does not, and the cost per point of improvement.
+
+### How it is built
+
+| File | Role |
+|---|---|
+| `eval/scenarios.json`, `scenarios.py` | 12 starter scenarios (business, product, career, technical, policy, nonprofit), 4 with planted traps. Each has a `must_consider` checklist and `acceptable_labels`. All are drafts (`reviewed: false`) until a person checks them. |
+| `eval/arms.py` | `single`, `deliberate` (one call, higher effort, told to argue four perspectives), `council_no_debate`, `council`. All return the same arm-neutral `Decision`. Research is off for every arm, since the single-call arms have no web access. |
+| `eval/grading.py` | Blind model grader: per-item coverage, trap detection, reasoning quality and usefulness (1–5), plausibility of claims labelled fact. Coverage is graded on the decision only, not the members' claims, so the council is not rewarded for producing more text. The verdict label is checked against `acceptable_labels` in code. Optional head-to-head comparison asked in both orders; a winner must win both. |
+| `eval/runner.py` | Resumable runs: every result is appended to JSONL as soon as it exists; reruns skip finished work; an exhausted quota pauses the run, and a budget check before each run stops a council run from being cut off halfway. |
+| `eval/report.py` | Per-arm metrics (repeats averaged within a scenario first), paired differences from the baseline with bootstrap 95% CIs, risk recall by category, head-to-head tallies, failure rates, cost, latency and debate dynamics. Warns when references are unreviewed or there are fewer than 10 paired scenarios. |
+| `eval/human.py` | Exports a blinded review sheet and CSV; imports the filled CSV, unblinds it, and reports human scores per arm and model–human agreement. |
+| `eval/cli.py` | `ai-council-eval scenarios / plan / run / grade / report / review-export / review-import`. |
+
+**Free-tier budget.** One scenario through all four arms takes up to 22 calls (1 + 1 + 6 +
+14), plus 1 grading call per output and 2 per head-to-head comparison. With OpenRouter's
+50 free requests a day, that is about two scenarios a day; the full 12-scenario benchmark
+takes roughly a week of free quota. Grading can run on a different provider or model
+family so it does not compete with the arms for quota.
+
+---
+
+## 6. Phase 4: interface (implemented in `src/ai_council/web/`)
+
+A FastAPI server (`ai-council-web`) and a single page with no build step (plain HTML, CSS
+and JavaScript in `web/static/`).
+
+**One event stream drives the page.** `run_council(on_update=...)` already reports each
+finished graph node; `web/events.py` turns those updates into small JSON events
+(`frame`, `research`, `position`, `challenges`, `responses`, `round_closed`, `verdict`,
+`done`, plus `log` lines for rate-limit waits) and the server sends them as server-sent
+events. The same module re-enacts a saved run as the same events (`replay_events`), so
+live sessions and replays share one code path in the browser, and replays cost no quota.
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /api/runs`, `GET /api/runs/{id}/events` | start a live session and stream it; one at a time, and refused up front if today's free quota cannot cover it |
+| `GET /api/saved`, `GET /api/saved/{name}/events` | list and replay saved sessions (`runs/*.json`, `runs/web/*.json`); files from earlier record versions are upgraded on load |
+| `GET /api/evals`, `GET /api/evals/{name}` | evaluation summaries for the dashboard |
+| `GET /api/status` | provider, model, free requests left, roster |
+
+**The page.** A question box (with optional background, debate rounds and research
+toggles) or a replay picker; a stepper showing the current stage; four member cards
+(stance, confidence, thesis, claims with challenged / amended / withdrawn markers, what
+changed and why); a stance tracker showing each member's opening and latest position; the
+debate floor with every challenge, its target claim, kind, severity and the reply; and
+the Judge's verdict with claim rulings, risks, next steps and what would change it. The
+Evaluation tab shows the four arms side by side: decision-quality and cost charts, head to
+head results, a per-scenario table and the full metrics table, with caveats when
+references are unreviewed or there are few scenarios. Light and dark themes are each
+chosen, and the layout works down to phone width.
+
+---
+
+## 7. Code map
+
+```
+src/ai_council/
+  schemas.py        data contracts (LLM outputs and stored records)
+  state.py          LangGraph state with append reducers; MemberTask payload
+  graph.py          build_council_graph(): nodes and edges
+  council.py        run_council() -> CouncilResult (full traceable record + metrics)
+  llm/base.py       LLMClient protocol, errors, pricing
+  llm/openrouter.py OpenRouterLLM (free models, plain HTTP)
+  llm/gemini.py     GeminiLLM (google-genai)
+  llm/claude.py     AnthropicLLM (anthropic)
+  prompts.py        system prompts and renderers
+  agents/specs.py   the four council roles as data (incl. challenge duties)
+  agents/roles.py   Framer, Researcher, CouncilMember, Judge
+  render.py, cli.py Markdown report and `ai-council` command
+  eval/             Phase 3: scenarios, arms, grading, runner, report, human review, `ai-council-eval`
+  web/              Phase 4: FastAPI server, event stream, replay, static page (`ai-council-web`)
+tests/              offline tests with a scripted LLM
+```

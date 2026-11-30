@@ -1,0 +1,191 @@
+"""LangGraph wiring for the council.
+
+    START -> frame_problem -> research -> [Send x N] opening_statement -> close_round
+    close_round --(more debate?)--> [Send x N] cross_examine -> exchange_challenges
+                                    -> [Send x N] respond_and_revise -> close_round
+    close_round --(done)--> judge -> END
+
+Members run in parallel via ``Send``; each branch receives only the payload the protocol
+allows it to see (see ``MemberTask``). ``close_round`` and ``exchange_challenges`` are join
+points: LangGraph runs them once, after every parallel branch of the step has finished.
+"""
+
+from __future__ import annotations
+
+from typing import Iterable, Optional, Union
+
+from langgraph.graph import END, START, StateGraph
+from langgraph.types import Send
+
+from .agents.roles import CouncilMember, Framer, Judge, Researcher
+from .agents.specs import COUNCIL_MEMBERS, AgentSpec
+from .config import CouncilConfig
+from .llm import LLMClient
+from .schemas import AgentAssessment
+from .state import CouncilState, MemberTask
+
+
+def build_council_graph(
+    llm: LLMClient,
+    config: CouncilConfig = CouncilConfig(),
+    members: Iterable[AgentSpec] = COUNCIL_MEMBERS,
+    *,
+    research_llm: Optional[LLMClient] = None,
+    judge_llm: Optional[LLMClient] = None,
+):
+    """Build the council graph.
+
+    ``research_llm`` and ``judge_llm`` let those two steps use a different model or provider
+    from the members, e.g. members on a free OpenRouter model with research on Gemini's
+    Google Search.
+    """
+    members = tuple(members)
+    if len({m.id for m in members}) != len(members):
+        raise ValueError("Council member ids must be unique.")
+    if len({m.claim_prefix for m in members}) != len(members):
+        raise ValueError("Council member claim prefixes must be unique.")
+    if config.max_rounds < 0:
+        raise ValueError("max_rounds must be 0 or more.")
+
+    framer = Framer(llm, config.framing_effort)
+    researcher = Researcher(research_llm or llm, config.research_effort, fatal_quota=research_llm is None)
+    council = {m.id: CouncilMember(m, llm, config.member_effort) for m in members}
+    judge = Judge(judge_llm or llm, config.judge_effort, members)
+    names = {m.id: m.name for m in members}
+
+    def task(state: CouncilState, agent_id: str, **extra) -> MemberTask:
+        return MemberTask(
+            agent_id=agent_id,
+            question=state["question"],
+            context=state.get("context"),
+            frame=state["frame"],
+            evidence=state.get("evidence", []),
+            **extra,
+        )
+
+    # -- nodes ---------------------------------------------------------------
+
+    def frame_problem(state: CouncilState) -> dict:
+        frame, call = framer.frame(state["question"], state.get("context"))
+        return {"frame": frame, "calls": [call]}
+
+    def research(state: CouncilState) -> dict:
+        if not config.research:
+            return {"evidence": [], "research_note": "web research was turned off for this run"}
+        evidence, call, note = researcher.research(state["question"], state.get("context"), state["frame"])
+        return {"evidence": evidence, "research_note": note, "calls": [call] if call else []}
+
+    def opening_statement(t: MemberTask) -> dict:
+        assessment, call = council[t["agent_id"]].opening_statement(
+            t["question"], t["context"], t["frame"], t["evidence"]
+        )
+        return {"assessments": [assessment], "calls": [call]}
+
+    def close_round(state: CouncilState) -> dict:
+        return {"round": max(a.round for a in state["assessments"])}
+
+    def cross_examine(t: MemberTask) -> dict:
+        own = next(p for p in t["positions"] if p.agent_id == t["agent_id"])
+        others = [p for p in t["positions"] if p.agent_id != t["agent_id"]]
+        challenges, call = council[t["agent_id"]].cross_examine(
+            t["question"], t["context"], t["frame"], t["evidence"], own, others, names
+        )
+        return {"challenges": challenges, "calls": [call]}
+
+    def exchange_challenges(state: CouncilState) -> dict:
+        return {}
+
+    def respond_and_revise(t: MemberTask) -> dict:
+        (own,) = t["positions"]
+        revised, responses, call = council[t["agent_id"]].respond_and_revise(
+            t["question"], t["context"], t["frame"], t["evidence"], own, t["challenges"], names
+        )
+        return {"assessments": [revised], "responses": responses, "calls": [call] if call else []}
+
+    def judge_node(state: CouncilState) -> dict:
+        verdict, call = judge.rule(
+            state["question"],
+            state.get("context"),
+            state["frame"],
+            state.get("evidence", []),
+            state["assessments"],
+            state.get("challenges", []),
+            state.get("responses", []),
+            state.get("research_note"),
+        )
+        return {"verdict": verdict, "calls": [call]}
+
+    # -- routing -------------------------------------------------------------
+
+    def convene_council(state: CouncilState) -> list[Send]:
+        return [Send("opening_statement", task(state, agent_id, round=0)) for agent_id in council]
+
+    def after_round(state: CouncilState) -> Union[str, list[Send]]:
+        completed = state["round"]
+        if completed >= config.max_rounds or (completed > 0 and not debate_moved(state["assessments"], completed)):
+            return "judge"
+        positions = latest_positions(state["assessments"])
+        return [Send("cross_examine", task(state, agent_id, round=completed, positions=positions)) for agent_id in council]
+
+    def dispatch_challenges(state: CouncilState) -> list[Send]:
+        round_no = state["round"] + 1
+        current = [c for c in state.get("challenges", []) if c.round == round_no]
+        latest = {p.agent_id: p for p in latest_positions(state["assessments"])}
+        return [
+            Send(
+                "respond_and_revise",
+                task(
+                    state,
+                    agent_id,
+                    round=state["round"],
+                    positions=[latest[agent_id]],
+                    challenges=[c for c in current if c.target_agent == agent_id],
+                ),
+            )
+            for agent_id in council
+        ]
+
+    graph = StateGraph(CouncilState)
+    graph.add_node("frame_problem", frame_problem)
+    graph.add_node("research", research)
+    graph.add_node("opening_statement", opening_statement)
+    graph.add_node("close_round", close_round)
+    graph.add_node("cross_examine", cross_examine)
+    graph.add_node("exchange_challenges", exchange_challenges)
+    graph.add_node("respond_and_revise", respond_and_revise)
+    graph.add_node("judge", judge_node)
+
+    graph.add_edge(START, "frame_problem")
+    graph.add_edge("frame_problem", "research")
+    graph.add_conditional_edges("research", convene_council, ["opening_statement"])
+    graph.add_edge("opening_statement", "close_round")
+    graph.add_conditional_edges("close_round", after_round, ["cross_examine", "judge"])
+    graph.add_edge("cross_examine", "exchange_challenges")
+    graph.add_conditional_edges("exchange_challenges", dispatch_challenges, ["respond_and_revise"])
+    graph.add_edge("respond_and_revise", "close_round")
+    graph.add_edge("judge", END)
+    return graph.compile()
+
+
+def latest_positions(assessments: list[AgentAssessment]) -> list[AgentAssessment]:
+    latest: dict[str, AgentAssessment] = {}
+    for a in assessments:
+        if a.agent_id not in latest or a.round > latest[a.agent_id].round:
+            latest[a.agent_id] = a
+    return list(latest.values())
+
+
+def debate_moved(assessments: list[AgentAssessment], round_no: int) -> bool:
+    """Whether anything changed in ``round_no``: a stance, a withdrawn, amended or new claim."""
+    by_key = {(a.agent_id, a.round): a for a in assessments}
+    for a in assessments:
+        if a.round != round_no:
+            continue
+        before = by_key.get((a.agent_id, round_no - 1))
+        if before is None:
+            continue
+        if a.stance != before.stance or len(a.withdrawn_claim_ids) > len(before.withdrawn_claim_ids):
+            return True
+        if any(c.amended_round == round_no or c.introduced_round == round_no for c in a.claims):
+            return True
+    return False

@@ -1,0 +1,374 @@
+"""Prompt templates and renderers.
+
+Renderers turn structured state into prompt text. Keeping them here, separate from the
+agents, makes it easy to test exactly what each agent is shown.
+"""
+
+from __future__ import annotations
+
+from typing import Iterable, Optional
+
+from .agents.specs import AgentSpec
+from .schemas import AgentAssessment, Challenge, ChallengeResponse, Claim, Evidence, ProblemFrame
+
+# --------------------------------------------------------------------------- #
+# Framer
+# --------------------------------------------------------------------------- #
+
+FRAMER_SYSTEM = """\
+You are the clerk of the AI Council. Before the council's specialists argue about a decision, \
+you frame it neutrally so that they all argue about the same thing.
+
+Restate the decision precisely, lay out the real options (including doing nothing and credible \
+alternatives), and surface the assumptions embedded in how the question was asked: for example, \
+"should I launch X" presumes X is the right thing to launch. List the information a careful \
+decision-maker would want but was not given.
+
+Do not take a position on what to decide. Keep each list short and high-signal: three to six \
+items that would actually change the analysis."""
+
+
+def framer_prompt(question: str, context: Optional[str]) -> str:
+    return f"{_question_block(question, context)}\n\nFrame this decision for the council."
+
+
+# --------------------------------------------------------------------------- #
+# Researcher
+# --------------------------------------------------------------------------- #
+
+RESEARCH_SYSTEM = """\
+You are the AI Council's researcher. Search the web for evidence that bears on the decision's \
+key questions, so the council argues from facts rather than memory.
+
+Report what you find as short, specific factual statements: figures, dates, prices, rates, named \
+studies or companies. Cover evidence that cuts against acting as well as evidence for it. Do not \
+give opinions or recommendations. Where the searches turn up nothing reliable on a question, say \
+so in one sentence rather than filling the gap from memory."""
+
+
+def research_prompt(question: str, context: Optional[str], frame: ProblemFrame) -> str:
+    return (
+        f"{_question_block(question, context)}\n\n"
+        f"Key questions:\n{_bullets(frame.key_questions)}\n\n"
+        f"Information gaps:\n{_bullets(frame.information_gaps)}\n\n"
+        "Research these and report the most decision-relevant findings."
+    )
+
+
+# --------------------------------------------------------------------------- #
+# Council members
+# --------------------------------------------------------------------------- #
+
+MEMBER_SYSTEM_TEMPLATE = """\
+You are {name}, the {title} on the AI Council: a panel of specialists who examine a decision \
+from deliberately different angles before an independent Judge rules on it.
+
+Your role: {objective}
+
+What you look for:
+{lens}
+
+Your discipline: {discipline}
+{non_commercial_hint}
+
+How the council works: each member gives an opening statement independently, then the members \
+cross-examine each other's claims and revise their positions. The Judge weighs the quality of \
+reasoning and evidence, not how many members are on each side, so a well-supported minority view \
+can carry the decision and an unsupported one adds nothing. Your value lies in what the others \
+are likely to miss from your angle, not in producing a balanced view yourself. Advocacy is not \
+dishonesty, though: if the honest answer from your perspective cuts against your usual leaning, \
+say so.
+
+Epistemic standards, which the Judge relies on:
+- Label every claim as fact (verifiable), assumption, prediction or opinion. Presenting a guess \
+as a fact is the most damaging mistake you can make here.
+- When an item in the evidence ledger supports a claim, cite its id in evidence_ids. Facts backed \
+by the ledger carry the most weight; facts from memory carry little and may be wrong, so set your \
+confidence to match. Never invent statistics, studies or URLs.
+- Use the source "user context" only for information the user actually supplied.
+- The problem frame already lists what information is missing. Do not spend claims restating that \
+something is unknown, describing the evidence ledger, or repeating the frame's assumptions; reason \
+about what is likely true and put the dependency in your conditions.
+- Claims are for substantive points about the decision. Concessions, conditions and what would \
+change your mind have their own fields; do not put them in claims.
+- Prefer specific, checkable claims over generic ones, and say what would change your mind."""
+
+
+def member_system_prompt(spec: AgentSpec) -> str:
+    return MEMBER_SYSTEM_TEMPLATE.format(
+        name=spec.name,
+        title=spec.title,
+        objective=spec.objective,
+        lens="\n".join(f"- {item}" for item in spec.lens),
+        discipline=spec.discipline,
+        non_commercial_hint=spec.non_commercial_hint,
+    )
+
+
+def opening_statement_prompt(
+    question: str, context: Optional[str], frame: ProblemFrame, evidence: list[Evidence]
+) -> str:
+    return (
+        f"{_question_block(question, context)}\n\n"
+        f"{render_frame(frame)}\n\n"
+        f"{render_evidence(evidence)}\n\n"
+        "This is your opening statement. Make three to six claims, strongest first; only the first six "
+        "are kept. You are working independently and have not seen the other "
+        "members' views. Give your assessment of the decision from your perspective."
+    )
+
+
+def cross_examination_prompt(
+    question: str,
+    context: Optional[str],
+    frame: ProblemFrame,
+    evidence: list[Evidence],
+    own: AgentAssessment,
+    others: list[AgentAssessment],
+    duty: str,
+    names: dict[str, str],
+) -> str:
+    positions = "\n\n".join(render_assessment(a, names.get(a.agent_id)) for a in others)
+    return (
+        f"{_question_block(question, context)}\n\n"
+        f"{render_frame(frame)}\n\n"
+        f"{render_evidence(evidence)}\n\n"
+        f"<your_position>\n{render_assessment(own, names.get(own.agent_id))}\n</your_position>\n\n"
+        f"<other_members>\n{positions}\n</other_members>\n\n"
+        f"Cross-examination, round {own.round + 1}. Your duty this round: {duty}\n\n"
+        "Issue one to three challenges, each aimed at one specific claim id belonging to another member. "
+        "Choose challenges that would change the decision if the member cannot answer them. Engage with "
+        "what the member actually claimed rather than restating your own case, and do not challenge "
+        "claims you agree with just to fill a quota. Use the evidence ledger where it bears on a claim."
+    )
+
+
+def revision_prompt(
+    question: str,
+    context: Optional[str],
+    frame: ProblemFrame,
+    evidence: list[Evidence],
+    own: AgentAssessment,
+    challenges: list[Challenge],
+    names: dict[str, str],
+) -> str:
+    received = "\n".join(render_challenge(c, names) for c in challenges)
+    return (
+        f"{_question_block(question, context)}\n\n"
+        f"{render_frame(frame)}\n\n"
+        f"{render_evidence(evidence)}\n\n"
+        f"<your_position>\n{render_assessment(own, names.get(own.agent_id))}\n</your_position>\n\n"
+        f"<challenges_to_you>\n{received}\n</challenges_to_you>\n\n"
+        f"Round {own.round + 1}: other members have challenged your claims. Answer each challenge on its "
+        "merits: concede when it is right, partially concede when it narrows your claim, rebut when it is "
+        "wrong, and say why. Changing your mind because of a good argument is a strength here; holding a "
+        "position you can no longer defend is not, and neither is giving way to a challenge that does not "
+        "hold up.\n\n"
+        "Then restate your position. Withdraw claims you no longer stand behind, amend claims that should "
+        "be narrower or relabelled (keep their ids), and add new claims only if the debate surfaced "
+        "something important. If your stance or claims changed because of a challenge, list its id in "
+        "persuaded_by."
+    )
+
+
+# --------------------------------------------------------------------------- #
+# Judge
+# --------------------------------------------------------------------------- #
+
+JUDGE_SYSTEM = """\
+You are the Judge of the AI Council. Specialists have argued a decision from deliberately \
+different perspectives: {roster}. Each is an advocate with a built-in lean, so their stances \
+are not independent votes. Several members agreeing is not evidence on its own, and a lone \
+member with the best-supported case should prevail.
+
+Decide on the merits:
+- Weigh each claim by its support. Evidence-ledger items (E-n) come from live web search; a claim \
+that cites them is strong only if the evidence actually says what the claim says, so check. A \
+fact with no ledger support comes from a model's memory and may be wrong. An assumption is weaker \
+than a sourced fact, and a prediction is worth only as much as the mechanism behind it. Discount \
+claims whose label overstates their certainty.
+- Use the debate. Withdrawn claims are out of the case. A claim that survived a serious challenge \
+with a good answer is stronger for it; one whose challenge was dodged or went unanswered is \
+weaker. When a member changed position, decide whether the challenge they cite warranted it or \
+whether they gave way to a weak argument. A position marked "changed stance without citing a \
+challenge" moved for no stated reason.
+- Where the arguments still collide, resolve the point on evidence. Where the evidence cannot \
+settle it, record it as unresolved rather than splitting the difference.
+- Look for what the whole council missed.
+- Cite claim ids (for example SKE-2), challenge ids (CH1-ECO-1) and evidence ids (E-3).
+- Make the verdict useful to the person deciding: specific conditions, the main risks with \
+mitigations, and the cheapest next steps that would reduce the biggest uncertainties. A clear \
+conditional verdict is more useful than "it depends".
+- Calibrate your confidence. If the decision hinges on facts nobody has verified, say so; \
+insufficient_information is a legitimate verdict."""
+
+
+def judge_system_prompt(members: Iterable[AgentSpec]) -> str:
+    roster = ", ".join(f"{m.name} ({m.title.lower()})" for m in members)
+    return JUDGE_SYSTEM.format(roster=roster)
+
+
+def judge_prompt(
+    question: str,
+    context: Optional[str],
+    frame: ProblemFrame,
+    evidence: list[Evidence],
+    assessments: list[AgentAssessment],
+    challenges: list[Challenge],
+    responses: list[ChallengeResponse],
+    members: Iterable[AgentSpec],
+    research_note: Optional[str] = None,
+) -> str:
+    members = tuple(members)
+    names = {m.id: m.name for m in members}
+    order = {m.id: i for i, m in enumerate(members)}
+    latest = _latest_positions(assessments, order)
+
+    sections = [_question_block(question, context), render_frame(frame), render_evidence(evidence, research_note)]
+    final = "\n\n".join(render_assessment(a, names.get(a.agent_id)) for a in latest)
+    sections.append(f"<final_positions>\n{final}\n</final_positions>")
+
+    withdrawn = _withdrawn_claims(assessments, latest)
+    if withdrawn:
+        sections.append(
+            "<withdrawn_claims>\n"
+            + "\n".join(f"[{c.id}] {c.statement}" for c in withdrawn)
+            + "\n</withdrawn_claims>"
+        )
+    if challenges:
+        sections.append(f"<debate_transcript>\n{render_transcript(challenges, responses, names)}\n</debate_transcript>")
+    if any(a.round > 0 for a in assessments):
+        sections.append(f"<position_history>\n{render_position_history(assessments, order)}\n</position_history>")
+    sections.append("Rule on the decision. Include one argument evaluation for each council member.")
+    return "\n\n".join(sections)
+
+
+# --------------------------------------------------------------------------- #
+# Renderers
+# --------------------------------------------------------------------------- #
+
+
+def render_frame(frame: ProblemFrame) -> str:
+    sections = [
+        ("Decision", [frame.decision_statement]),
+        ("Options", frame.options),
+        ("Key questions", frame.key_questions),
+        ("Stakeholders", frame.stakeholders),
+        ("Assumptions embedded in the question", frame.embedded_assumptions),
+        ("Information gaps", frame.information_gaps),
+        ("Success criteria", frame.success_criteria),
+    ]
+    body = "\n".join(f"{title}:\n{_bullets(items)}" for title, items in sections)
+    return f"<problem_frame>\n{body}\n</problem_frame>"
+
+
+def render_evidence(evidence: list[Evidence], note: Optional[str] = None) -> str:
+    if not evidence:
+        reason = note or "No web research was run for this decision."
+        return f"<evidence_ledger>\n(empty: {reason})\n</evidence_ledger>"
+    items = "\n".join(
+        f"[{e.id}] {e.statement}\n      sources: " + "; ".join(s.title for s in e.sources) for e in evidence
+    )
+    return f"<evidence_ledger>\n{items}\n</evidence_ledger>"
+
+
+def render_claim(c: Claim) -> str:
+    tags = [c.claim_type.value, f"confidence {c.confidence:.2f}"]
+    if c.amended_round is not None:
+        tags.append(f"amended in round {c.amended_round}")
+    cites = ", ".join(c.evidence_ids) if c.evidence_ids else "none"
+    return (
+        f"  [{c.id}] ({'; '.join(tags)}) {c.statement}\n"
+        f"      basis: {c.basis}\n"
+        f"      evidence: {cites}; other source: {c.source or 'none'}"
+    )
+
+
+def render_assessment(a: AgentAssessment, name: Optional[str] = None) -> str:
+    claims = "\n".join(render_claim(c) for c in a.claims) or "  (none standing)"
+    extra = ""
+    if a.revision_note:
+        extra += f"Revision note: {a.revision_note}\n"
+    if a.withdrawn_claim_ids:
+        extra += f"Withdrawn claims: {', '.join(a.withdrawn_claim_ids)}\n"
+    if a.unexplained_shift:
+        extra += "Flag: changed stance without citing a challenge.\n"
+    return (
+        f'<member id="{a.agent_id}" name="{name or a.agent_id}" round="{a.round}">\n'
+        f"Thesis: {a.thesis}\n"
+        f"Stance: {a.stance.value} (confidence {a.confidence:.2f})\n"
+        f"Claims:\n{claims}\n"
+        f"Risks:\n{_bullets(a.risks)}\n"
+        f"Conditions for the recommendation to hold:\n{_bullets(a.conditions)}\n"
+        f"Would change my mind:\n{_bullets(a.would_change_my_mind)}\n"
+        f"Open questions:\n{_bullets(a.open_questions)}\n"
+        f"Recommendation: {a.recommendation}\n"
+        f"{extra}"
+        f"</member>"
+    )
+
+
+def render_challenge(c: Challenge, names: dict[str, str]) -> str:
+    cites = f" (evidence: {', '.join(c.evidence_ids)})" if c.evidence_ids else ""
+    return (
+        f"[{c.id}] {names.get(c.challenger, c.challenger)} challenges {c.target_claim_id} "
+        f"({c.kind.value}, severity {c.severity.value}): {c.argument}{cites}"
+    )
+
+
+def render_transcript(
+    challenges: list[Challenge], responses: list[ChallengeResponse], names: dict[str, str]
+) -> str:
+    by_challenge = {r.challenge_id: r for r in responses}
+    lines = []
+    for round_no in sorted({c.round for c in challenges}):
+        lines.append(f"Round {round_no}:")
+        for c in sorted((c for c in challenges if c.round == round_no), key=lambda c: c.id):
+            lines.append(render_challenge(c, names))
+            r = by_challenge.get(c.id)
+            if r is None:
+                lines.append("    -> no response")
+            else:
+                lines.append(f"    -> {names.get(r.responder, r.responder)} {r.response.value}s: {r.reasoning}")
+    return "\n".join(lines)
+
+
+def render_position_history(assessments: list[AgentAssessment], order: dict[str, int]) -> str:
+    history: dict[str, list[AgentAssessment]] = {}
+    for a in sorted(assessments, key=lambda a: a.round):
+        history.setdefault(a.agent_id, []).append(a)
+    lines = []
+    for agent_id in sorted(history, key=lambda i: order.get(i, len(order))):
+        steps = " -> ".join(f"{a.stance.value} ({a.confidence:.2f})" for a in history[agent_id])
+        lines.append(f"{agent_id}: {steps}")
+    return "\n".join(lines)
+
+
+def _latest_positions(assessments: list[AgentAssessment], order: dict[str, int]) -> list[AgentAssessment]:
+    latest: dict[str, AgentAssessment] = {}
+    for a in assessments:
+        if a.agent_id not in latest or a.round > latest[a.agent_id].round:
+            latest[a.agent_id] = a
+    return sorted(latest.values(), key=lambda a: order.get(a.agent_id, len(order)))
+
+
+def _withdrawn_claims(assessments: list[AgentAssessment], latest: list[AgentAssessment]) -> list[Claim]:
+    withdrawn_ids = {cid for a in latest for cid in a.withdrawn_claim_ids}
+    found: dict[str, Claim] = {}
+    for a in sorted(assessments, key=lambda a: a.round):
+        for c in a.claims:
+            if c.id in withdrawn_ids:
+                found[c.id] = c
+    return list(found.values())
+
+
+def _question_block(question: str, context: Optional[str]) -> str:
+    block = f"<decision_question>\n{question.strip()}\n</decision_question>"
+    if context and context.strip():
+        block += f"\n\n<user_context>\n{context.strip()}\n</user_context>"
+    return block
+
+
+def _bullets(items: Iterable[str]) -> str:
+    items = [i for i in items if i]
+    return "\n".join(f"- {i}" for i in items) if items else "- (none)"

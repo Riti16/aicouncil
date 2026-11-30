@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Council</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="22" height="22"><circle cx="12" cy="5" r="2.6"/><circle cx="5" cy="12" r="2.6"/><circle cx="19" cy="12" r="2.6"/><circle cx="12" cy="19" r="2.6"/><circle cx="12" cy="12" r="1.6" class="core"/></svg>
+      </span>
+      <span class="brand-name">AI Council</span>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button role="tab" class="tab active" data-tab="council" aria-selected="true">Council</button>
+      <button role="tab" class="tab" data-tab="evaluation" aria-selected="false">Evaluation</button>
+    </nav>
+    <div class="topbar-right">
+      <span id="status-chip" class="chip muted">Checking models…</span>
+      <button id="theme-toggle" class="icon-button" title="Switch light / dark" aria-label="Switch light or dark theme">◐</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- ===================== Council tab ===================== -->
+    <section id="tab-council" class="tab-panel">
+      <div class="ask card">
+        <form id="ask-form">
+          <label for="question" class="label">What should the council decide?</label>
+          <textarea id="question" rows="2" required minlength="3" placeholder="Should I launch a subscription-based AI productivity startup?"></textarea>
+          <details class="context-box">
+            <summary>Add background (budget, market, constraints)</summary>
+            <textarea id="context" rows="3" placeholder="Optional. The council treats this as information you supplied."></textarea>
+          </details>
+          <div class="ask-row">
+            <label class="inline">Debate rounds
+              <select id="rounds"><option value="0">0 (no debate)</option><option value="1" selected>1</option><option value="2">2</option></select>
+            </label>
+            <label class="inline"><input type="checkbox" id="research" checked> Web research</label>
+            <span id="budget-note" class="muted small"></span>
+            <button type="submit" id="convene" class="primary">Convene the council</button>
+          </div>
+        </form>
+        <div class="replay-row">
+          <span class="muted small">Or replay a past session (uses no quota):</span>
+          <select id="saved-select"><option value="">Loading…</option></select>
+          <select id="replay-speed" aria-label="Replay speed"><option value="1">1×</option><option value="3" selected>3×</option><option value="10">10×</option></select>
+          <button id="replay" class="secondary">Replay</button>
+        </div>
+      </div>
+
+      <div id="error-banner" class="banner error" hidden></div>
+
+      <div id="session" hidden>
+        <div class="session-head card">
+          <div class="session-question">
+            <span class="eyebrow" id="session-kind">Live session</span>
+            <h1 id="session-title"></h1>
+            <p id="frame-statement" class="muted"></p>
+          </div>
+          <ol class="stepper" id="stepper">
+            <li data-step="frame">Framing</li>
+            <li data-step="research">Research</li>
+            <li data-step="opening">Opening statements</li>
+            <li data-step="cross">Cross-examination</li>
+            <li data-step="revise">Revision</li>
+            <li data-step="judge">Judge</li>
+          </ol>
+          <div id="activity" class="activity muted small" aria-live="polite"></div>
+        </div>
+
+        <div class="frame-details" id="frame-details" hidden>
+          <details class="card">
+            <summary><strong>How the question was framed</strong> <span class="muted small">options, hidden assumptions, missing information</span></summary>
+            <div id="frame-body" class="frame-grid"></div>
+          </details>
+          <details class="card" id="evidence-card">
+            <summary><strong>Evidence</strong> <span id="evidence-count" class="muted small"></span></summary>
+            <div id="evidence-body"></div>
+          </details>
+        </div>
+
+        <h2 class="section-title">The council</h2>
+        <div id="chamber" class="chamber"></div>
+
+        <div class="two-col">
+          <section class="card">
+            <h2 class="card-title">Where each member stands</h2>
+            <p class="muted small">Hollow dot: opening position. Filled dot: latest position. Hover for confidence.</p>
+            <div id="tracker"></div>
+          </section>
+          <section class="card">
+            <h2 class="card-title">Debate floor</h2>
+            <div id="debate" class="debate" aria-live="polite"><p class="muted small">Challenges appear here once the members cross-examine each other.</p></div>
+          </section>
+        </div>
+
+        <section id="verdict" class="card verdict" hidden></section>
+        <footer id="session-stats" class="stats muted small"></footer>
+      </div>
+    </section>
+
+    <!-- ===================== Evaluation tab ===================== -->
+    <section id="tab-evaluation" class="tab-panel" hidden>
+      <div class="card eval-head">
+        <div>
+          <h1>Does the council decide better than one model?</h1>
+          <p class="muted">Four systems answer the same decisions; a separate model grades each answer blind against a checklist written in advance.</p>
+        </div>
+        <label class="inline">Evaluation <select id="eval-select"></select></label>
+      </div>
+      <div id="eval-body"></div>
+    </section>
+  </main>
+
+  <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>

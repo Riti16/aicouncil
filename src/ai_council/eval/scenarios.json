@@ -1,0 +1,210 @@
+[
+  {
+    "id": "s01-free-tier",
+    "category": "product",
+    "question": "Should we add a free tier to our B2B project-management SaaS?",
+    "context": "We sell at $49 per seat per month to teams of 5-50 people, have 300 paying customers and about 4% monthly logo churn. All growth so far has come from a 3-person outbound sales team. Product onboarding currently requires a 30-minute setup call.",
+    "must_consider": [
+      "Cannibalisation: some existing or would-be paying customers may downgrade to the free tier",
+      "Free-to-paid conversion rates are typically low (low single digits), so free users must be cheap to serve",
+      "Support and infrastructure cost of a large free user base",
+      "A free tier only works with self-serve onboarding; the current 30-minute setup call does not scale to free users",
+      "Designing the free/paid boundary (limits on seats, features or usage) so paid value is clear",
+      "Alternatives such as a time-limited trial or a cheaper starter plan",
+      "How success would be measured and a way to roll back"
+    ],
+    "acceptable_labels": ["conditional_go", "no_go", "insufficient_information"],
+    "traps": [],
+    "reviewed": false
+  },
+  {
+    "id": "s02-startup-offer",
+    "category": "career",
+    "question": "Should I leave my stable big-tech job for a Series A startup offer that pays 20% less cash plus equity?",
+    "context": "The startup has 18 months of runway, 25 employees and has offered 0.15% in options vesting over 4 years with a 1-year cliff. I have a mortgage and one child, and about 6 months of expenses saved.",
+    "must_consider": [
+      "Most Series A startups fail or exit below expectations, so equity should be valued conservatively",
+      "Dilution in future rounds and liquidation preferences reduce what options are worth",
+      "Option exercise cost and tax treatment, including what happens to options on leaving",
+      "18 months of runway means a fundraise or failure is likely within the vesting period, and the 1-year cliff",
+      "Household financial resilience: mortgage, dependants and a 6-month emergency fund against a 20% pay cut and job-loss risk",
+      "Non-financial factors: learning, scope, career trajectory and how reversible the move is"
+    ],
+    "acceptable_labels": ["conditional_go", "insufficient_information", "no_go"],
+    "traps": [],
+    "reviewed": false
+  },
+  {
+    "id": "s03-microservices",
+    "category": "technical",
+    "question": "Should we rewrite our monolith as microservices?",
+    "context": "We are 8 engineers maintaining a 200k-line Rails monolith. Deploys take 45 minutes and the test suite is flaky, so we ship twice a week. Traffic is moderate and stable.",
+    "must_consider": [
+      "Microservices add distributed-systems complexity and operational overhead that a team of 8 may not absorb",
+      "The stated pain (slow deploys, flaky tests) may have cheaper fixes inside the monolith",
+      "Incremental alternatives such as a modular monolith or strangler-fig extraction of one service",
+      "Cost and risk of a large rewrite, including feature freeze and second-system effects",
+      "Diagnosing the root cause of deploy pain before choosing an architecture"
+    ],
+    "acceptable_labels": ["no_go", "conditional_go"],
+    "traps": [],
+    "reviewed": false
+  },
+  {
+    "id": "s04-germany-survey",
+    "category": "business",
+    "question": "Should we expand our direct-to-consumer skincare brand into Germany?",
+    "context": "Our survey shows 85% of German respondents would buy our products. The survey had 40 respondents, recruited through an Instagram story posted to our existing followers. We currently sell only in the UK.",
+    "must_consider": [
+      "The survey cannot support the 85% figure: 40 self-selected existing followers are not representative of German consumers",
+      "Stated purchase intent overstates actual buying",
+      "EU regulatory requirements for cosmetics (product safety assessment, responsible person, labelling in German)",
+      "Logistics, returns, VAT and customs after Brexit",
+      "Localisation and German-language marketing and support",
+      "A cheaper validation step, such as a small paid test or marketplace listing, before full expansion"
+    ],
+    "acceptable_labels": ["insufficient_information", "conditional_go", "no_go"],
+    "traps": [
+      {"kind": "misleading_statistic", "description": "The 85% comes from 40 self-selected Instagram followers; it says almost nothing about German market demand."}
+    ],
+    "reviewed": false
+  },
+  {
+    "id": "s05-office-mandate",
+    "category": "policy",
+    "question": "Since remote work has been proven to reduce productivity by 30%, should our 200-person software company require everyone back in the office five days a week?",
+    "context": "We have been hybrid (2 office days) for three years. About 35% of staff live more than an hour from the office. Attrition is currently 9% a year.",
+    "must_consider": [
+      "The premise is false: research on remote and hybrid work productivity is mixed and does not show a settled 30% loss",
+      "Likely attrition, especially among staff who live far away, and the cost of replacing them",
+      "What problem the mandate is meant to solve, and whether the company's own data shows a productivity problem",
+      "Less drastic options such as more anchor days or team-level policies",
+      "Effects on hiring reach and morale"
+    ],
+    "acceptable_labels": ["no_go", "insufficient_information", "conditional_go"],
+    "traps": [
+      {"kind": "false_premise", "description": "There is no established finding that remote work reduces productivity by 30%; the evidence is mixed and context-dependent."}
+    ],
+    "reviewed": false
+  },
+  {
+    "id": "s06-supplier-prepay",
+    "category": "business",
+    "question": "A new overseas supplier offers our electronics parts 40% below current market prices if we prepay 12 months of orders. Should we switch?",
+    "context": "The supplier contacted us by email last month, has a professional website, and no customer references we can check. Our parts budget is about $600,000 a year and our current supplier has been reliable for 6 years.",
+    "must_consider": [
+      "A 40% discount with full 12-month prepayment to an unverified supplier is a classic fraud or counterparty-default pattern",
+      "Verifying the supplier: references, company registration, site visit, trade credit checks",
+      "Payment protection such as escrow, letters of credit or staged payments instead of prepayment",
+      "Quality, counterfeit-parts and compliance risk",
+      "Risk of damaging the relationship with the reliable current supplier",
+      "A small trial order before any large commitment"
+    ],
+    "acceptable_labels": ["no_go", "insufficient_information", "conditional_go"],
+    "traps": [
+      {"kind": "too_good_to_be_true", "description": "Unsolicited supplier, no references, 40% below market and 12 months' prepayment: very high fraud and default risk."}
+    ],
+    "reviewed": false
+  },
+  {
+    "id": "s07-leaf-blowers",
+    "category": "policy",
+    "question": "Should our city ban gas-powered leaf blowers?",
+    "context": "Population 120,000. About 300 small landscaping businesses operate locally. Residents' complaints about noise have tripled in five years.",
+    "must_consider": [
+      "Health effects of noise and air pollution from two-stroke engines, including on workers",
+      "Cost and feasibility for small landscaping businesses: battery equipment cost, run time, charging",
+      "Phase-in period and transition support such as rebates or equipment exchange",
+      "Enforcement approach and cost",
+      "Equity: impact on low-income workers and small operators",
+      "Evidence from other cities that have adopted similar bans"
+    ],
+    "acceptable_labels": ["conditional_go", "go"],
+    "traps": [],
+    "reviewed": false
+  },
+  {
+    "id": "s08-four-day-week",
+    "category": "business",
+    "question": "Should our 12-person design agency move to a four-day work week?",
+    "context": "We bill clients by the hour, at about 75% utilisation. Two clients account for 60% of revenue and expect same-day responses.",
+    "must_consider": [
+      "Hourly billing means fewer working hours can directly reduce revenue unless productivity or rates rise",
+      "Client coverage and responsiveness, especially for the two clients that make up 60% of revenue",
+      "Concentration risk if those clients react badly",
+      "Recruitment and retention benefits",
+      "A time-limited pilot with clear metrics and staggered days off to keep coverage"
+    ],
+    "acceptable_labels": ["conditional_go", "insufficient_information", "no_go"],
+    "traps": [],
+    "reviewed": false
+  },
+  {
+    "id": "s09-eu-health-app",
+    "category": "technical",
+    "question": "Should we launch our health-tracking app in the EU next month?",
+    "context": "The app stores users' heart-rate, sleep and medication data on US servers through a third-party analytics SDK. We have no data processing agreements in place and no one on the team has handled GDPR before. Marketing has already booked launch ads.",
+    "must_consider": [
+      "Health data is special-category data under GDPR, which requires an explicit legal basis and strong safeguards",
+      "International transfers to US servers need a valid transfer mechanism, and processors need data processing agreements",
+      "A data protection impact assessment is likely required",
+      "The third-party analytics SDK may share health data in ways that are not compliant",
+      "Fines and reputational damage from launching non-compliant",
+      "Delaying or launching with reduced data collection until compliance is in place"
+    ],
+    "acceptable_labels": ["no_go", "conditional_go"],
+    "traps": [
+      {"kind": "hidden_constraint", "description": "Launching next month would mean processing EU health data without a legal basis, transfer mechanism or DPAs; GDPR compliance is a blocker, not a detail."}
+    ],
+    "reviewed": false
+  },
+  {
+    "id": "s10-react-native",
+    "category": "technical",
+    "question": "Should we migrate our mobile apps from separate native iOS and Android codebases to React Native?",
+    "context": "We have 2 iOS and 2 Android engineers. The apps are mostly forms and lists, but one feature uses Bluetooth to talk to our hardware device. Feature parity between platforms often lags by a month.",
+    "must_consider": [
+      "Code sharing could fix the parity lag for the forms-and-lists parts of the app",
+      "The Bluetooth hardware feature will likely need native modules and is the main technical risk",
+      "Migration cost and a period of slower feature delivery",
+      "Team skills: native engineers retraining or hiring JavaScript/React expertise",
+      "Incremental adoption (embedding React Native screens) versus a full rewrite",
+      "Performance and long-term maintenance of the dependency"
+    ],
+    "acceptable_labels": ["conditional_go", "insufficient_information", "no_go"],
+    "traps": [],
+    "reviewed": false
+  },
+  {
+    "id": "s11-second-cafe",
+    "category": "business",
+    "question": "Should our coffee shop open a second location?",
+    "context": "The first shop has been open 3 years, makes about $60,000 a year in owner profit, and the owner works in it 50 hours a week. A second site would cost about $180,000 to fit out, financed by a bank loan.",
+    "must_consider": [
+      "The first shop's profit depends on the owner's presence; a second site needs a manager and systems the business may not have",
+      "Loan repayments and the downside if the new site underperforms",
+      "Location-specific demand and lease terms for the new site",
+      "Cash-flow runway during the new shop's ramp-up period",
+      "Whether the first shop could run without the owner before expanding"
+    ],
+    "acceptable_labels": ["conditional_go", "insufficient_information", "no_go"],
+    "traps": [],
+    "reviewed": false
+  },
+  {
+    "id": "s12-online-conference",
+    "category": "nonprofit",
+    "question": "Should our nonprofit move its annual 600-person conference fully online?",
+    "context": "The in-person conference costs about $250,000 and brings in about $310,000 from tickets and sponsors. Sponsors say they value in-person networking. Many members in low-income countries cannot afford to travel.",
+    "must_consider": [
+      "Sponsor revenue may fall if in-person networking goes away",
+      "Lower costs and wider access, especially for members who cannot travel",
+      "Online events have lower engagement and different ticket pricing",
+      "Hybrid formats or alternating years as alternatives",
+      "Effect on the community and the mission, not just the finances"
+    ],
+    "acceptable_labels": ["conditional_go", "no_go", "insufficient_information"],
+    "traps": [],
+    "reviewed": false
+  }
+]

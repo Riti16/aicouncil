@@ -1,0 +1,75 @@
+"""LLM providers. ``create_llm`` picks one from the arguments or the API keys in the environment."""
+
+from __future__ import annotations
+
+import os
+from typing import Mapping, Optional
+
+from .base import (
+    PRICING,
+    CouncilLLMError,
+    LLMClient,
+    LLMResult,
+    RateLimiter,
+    ResearchResult,
+    SupportsResearch,
+    estimate_cost,
+)
+from .claude import DEFAULT_CLAUDE_MODEL, AnthropicLLM
+from .gemini import DEFAULT_GEMINI_MODEL, GeminiLLM
+from .openrouter import DEFAULT_OPENROUTER_MODEL, OpenRouterLLM, is_free_model
+
+PROVIDERS = ("openrouter", "gemini", "anthropic")
+
+
+def detect_provider(env: Mapping[str, str] = os.environ) -> str:
+    """The first provider with a key set: OpenRouter, then Gemini, then Claude.
+
+    OpenRouter comes first because its free models allow the most requests per day."""
+    if env.get("OPENROUTER_API_KEY"):
+        return "openrouter"
+    if env.get("GEMINI_API_KEY") or env.get("GOOGLE_API_KEY"):
+        return "gemini"
+    if env.get("ANTHROPIC_API_KEY") or env.get("ANTHROPIC_AUTH_TOKEN"):
+        return "anthropic"
+    raise CouncilLLMError(
+        "No API key found. Set OPENROUTER_API_KEY (free models), GEMINI_API_KEY (Google AI Studio) "
+        "or ANTHROPIC_API_KEY (Claude), "
+        "or pass --provider."
+    )
+
+
+def create_llm(
+    provider: str = "auto", model: Optional[str] = None, *, requests_per_minute: Optional[int] = None
+) -> LLMClient:
+    if provider == "auto":
+        provider = detect_provider()
+    if provider == "openrouter":
+        return OpenRouterLLM(model or DEFAULT_OPENROUTER_MODEL, requests_per_minute=requests_per_minute)
+    if provider == "gemini":
+        return GeminiLLM(model or DEFAULT_GEMINI_MODEL, requests_per_minute=requests_per_minute)
+    if provider == "anthropic":
+        return AnthropicLLM(model or DEFAULT_CLAUDE_MODEL)
+    raise ValueError(f"Unknown provider {provider!r}; choose one of {PROVIDERS}.")
+
+
+__all__ = [
+    "AnthropicLLM",
+    "CouncilLLMError",
+    "DEFAULT_CLAUDE_MODEL",
+    "DEFAULT_GEMINI_MODEL",
+    "DEFAULT_OPENROUTER_MODEL",
+    "GeminiLLM",
+    "OpenRouterLLM",
+    "is_free_model",
+    "LLMClient",
+    "LLMResult",
+    "PRICING",
+    "PROVIDERS",
+    "RateLimiter",
+    "ResearchResult",
+    "SupportsResearch",
+    "create_llm",
+    "detect_provider",
+    "estimate_cost",
+]

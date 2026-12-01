@@ -71,6 +71,12 @@ def main(argv: list[str] | None = None) -> int:
             sp.add_argument("--judge-model")
             sp.add_argument("--rpm", type=int)
             sp.add_argument("--retry-errors", action="store_true", help="Rerun arm runs that failed earlier.")
+            sp.add_argument(
+                "--reserve",
+                type=int,
+                default=0,
+                help="Leave this many of today's free requests unused (e.g. for grading).",
+            )
 
     sp = sub.add_parser("grade", help="Grade outputs that have no grade yet (resumable).")
     common(sp)
@@ -127,7 +133,7 @@ def main(argv: list[str] | None = None) -> int:
 
             def can_afford(arm: str) -> bool:
                 left = _remaining(llm)
-                return left is None or left >= calls_per_run(arm)
+                return left is None or left - args.reserve >= calls_per_run(arm)
 
             left = _remaining(llm)
             if left is not None:

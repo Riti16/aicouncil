@@ -12,7 +12,7 @@ harness that tests whether the council actually decides better than a single mod
 
 [![tests](https://github.com/Riti16/aicouncil/actions/workflows/tests.yml/badge.svg)](https://github.com/Riti16/aicouncil/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)
+![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
 
 ![The council at work](docs/images/council.jpg)
 

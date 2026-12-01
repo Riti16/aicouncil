@@ -1,14 +1,16 @@
 """FastAPI server for the AI Council interface.
 
-    ai-council-web            # http://127.0.0.1:8000
+    ai-council                # opens http://127.0.0.1:8000 in your browser
 
 Endpoints
-    GET  /api/status                  providers with keys, default model, free requests left, roster
+    GET  /api/status                  which keys are set, model, free requests left, roster
+    POST /api/keys                    set an API key for this server process (checked, kept in memory only)
+    DELETE /api/keys/{provider}       forget a key set from the page
     POST /api/runs                    start a live council run (one at a time: free quotas are small)
     GET  /api/runs/{id}/events        server-sent events for a live run (replays from the start)
     GET  /api/saved                   saved runs that can be replayed
     GET  /api/saved/{name}/events     server-sent events re-enacting a saved run (no model calls)
-    GET  /api/evals                   evaluations under runs/eval
+    GET  /api/evals                   evaluations (your own, plus a bundled sample)
     GET  /api/evals/{name}            an evaluation's summary and per-scenario grades
 """
 
@@ -32,7 +34,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
 
 from ..agents.specs import COUNCIL_MEMBERS
-from ..config import CouncilConfig
+from ..config import CouncilConfig, data_dir
 from ..council import CouncilResult, estimate_calls, load_council_result, run_council
 from ..eval.report import summarize
 from ..eval.runner import EvalStore
@@ -50,7 +52,15 @@ from ..llm import (
 from .events import done_event, jsonable, replay_events, update_events
 
 STATIC = Path(__file__).parent / "static"
+SAMPLES = Path(__file__).parent / "samples"  # a recorded debate and evaluation, so the page works with no key
 NAME = re.compile(r"^[A-Za-z0-9_.-]{1,80}$")
+KEY_PROVIDERS = ("openrouter", "gemini")
+ENV_NAMES = {"openrouter": ("OPENROUTER_API_KEY",), "gemini": ("GEMINI_API_KEY", "GOOGLE_API_KEY")}
+
+
+class KeyRequest(BaseModel):
+    provider: str = Field(pattern="^(openrouter|gemini)$")
+    key: str = Field(min_length=8, max_length=300)
 
 
 class RunRequest(BaseModel):
@@ -78,25 +88,78 @@ class _RunLogHandler(logging.Handler):
         self.sink(record.getMessage())
 
 
-LLMFactory = Callable[[], tuple[LLMClient, Optional[LLMClient]]]
+Keys = dict[str, Optional[str]]
+LLMFactory = Callable[[Keys], tuple[LLMClient, Optional[LLMClient]]]
+KeyChecker = Callable[[str, str], Optional[str]]
 
 
-def default_llms() -> tuple[LLMClient, Optional[LLMClient]]:
-    """Council model from the environment, plus Gemini for research when the council runs elsewhere."""
-    provider = detect_provider()
-    llm = create_llm(provider)
-    research = None
-    if provider != "gemini" and (os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")):
-        research = GeminiLLM(DEFAULT_GEMINI_MODEL, requests_per_minute=5)
+def env_key(provider: str) -> Optional[str]:
+    return next((os.environ[n] for n in ENV_NAMES[provider] if os.environ.get(n)), None)
+
+
+def default_llms(keys: Keys) -> tuple[LLMClient, Optional[LLMClient]]:
+    """Council model from keys pasted into the page or set in the environment, plus Gemini for
+    research when the council runs on another provider."""
+    openrouter = keys.get("openrouter") or env_key("openrouter")
+    gemini = keys.get("gemini") or env_key("gemini")
+    env = dict(os.environ)
+    if openrouter:
+        env["OPENROUTER_API_KEY"] = openrouter
+    if gemini:
+        env["GEMINI_API_KEY"] = gemini
+    provider = detect_provider(env)
+    api_key = {"openrouter": openrouter, "gemini": gemini}.get(provider)
+    llm = create_llm(provider, api_key=api_key)
+    research = GeminiLLM(DEFAULT_GEMINI_MODEL, api_key=gemini, requests_per_minute=5) if gemini and provider != "gemini" else None
     return llm, research
 
 
-def create_app(runs_dir: Path = Path("runs"), llm_factory: LLMFactory = default_llms, replay_speed: float = 1.0) -> FastAPI:
+def check_key(provider: str, key: str) -> Optional[str]:
+    """None if the key works, otherwise a short reason. Makes no model calls."""
+    try:
+        if provider == "openrouter":
+            ok, _ = OpenRouterLLM(api_key=key).check_key()
+            return None if ok else "OpenRouter did not accept this key."
+        GeminiLLM(api_key=key).list_models()
+        return None
+    except Exception as e:  # any failure means the key cannot be used
+        return f"The key could not be verified ({str(e)[:160]})."
+
+
+def create_app(
+    runs_dir: Optional[Path] = None,
+    llm_factory: LLMFactory = default_llms,
+    replay_speed: float = 1.0,
+    key_checker: KeyChecker = check_key,
+    samples_dir: Optional[Path] = SAMPLES,
+) -> FastAPI:
     app = FastAPI(title="AI Council")
+    runs_dir = Path(runs_dir) if runs_dir is not None else data_dir()
     runs: dict[str, LiveRun] = {}
     lock = threading.Lock()
     active: dict[str, Optional[str]] = {"id": None}
-    saved_dir = runs_dir / "web"
+    saved_dir = runs_dir / "sessions"
+    # Keys pasted into the page live only in this process's memory: never written to disk,
+    # never logged, never sent back to the browser.
+    keys: Keys = {p: None for p in KEY_PROVIDERS}
+
+    # -- API keys -----------------------------------------------------------
+
+    @app.post("/api/keys")
+    def set_key(req: KeyRequest) -> dict:
+        key = req.key.strip()
+        problem = key_checker(req.provider, key)
+        if problem:
+            raise HTTPException(400, problem)
+        keys[req.provider] = key
+        return {"ok": True}
+
+    @app.delete("/api/keys/{provider}")
+    def forget_key(provider: str) -> dict:
+        if provider not in KEY_PROVIDERS:
+            raise HTTPException(404, "Unknown provider.")
+        keys[provider] = None
+        return {"ok": True}
 
     # -- live runs ----------------------------------------------------------
 
@@ -139,7 +202,7 @@ def create_app(runs_dir: Path = Path("runs"), llm_factory: LLMFactory = default_
             if active["id"] is not None:
                 raise HTTPException(409, "A council session is already running. Free quotas allow one at a time.")
         try:
-            llm, research_llm = llm_factory()
+            llm, research_llm = llm_factory(keys)
         except CouncilLLMError as e:
             raise HTTPException(400, str(e)) from e
         if isinstance(llm, OpenRouterLLM) and is_free_model(llm.model):
@@ -190,7 +253,9 @@ def create_app(runs_dir: Path = Path("runs"), llm_factory: LLMFactory = default_
 
     def saved_files() -> dict[str, Path]:
         files = {}
-        for folder in (runs_dir, saved_dir):
+        for folder in (samples_dir, runs_dir, saved_dir):
+            if folder is None:
+                continue
             if folder.is_dir():
                 for path in folder.glob("*.json"):
                     files[path.stem] = path
@@ -215,13 +280,14 @@ def create_app(runs_dir: Path = Path("runs"), llm_factory: LLMFactory = default_
                 continue  # other JSON files
             items.append({
                 "name": name,
+                "sample": samples_dir is not None and path.parent == samples_dir,
                 "question": r.question,
                 "verdict": r.verdict.label.value,
                 "rounds": r.debate.rounds,
                 "models": sorted({c.model for c in r.calls}),
                 "modified": path.stat().st_mtime,
             })
-        return sorted(items, key=lambda i: -i["modified"])
+        return sorted(items, key=lambda i: (i["sample"], -i["modified"]))  # your own sessions first
 
     @app.get("/api/saved/{name}/events")
     def saved_events(name: str, speed: float = 1.0):
@@ -238,19 +304,26 @@ def create_app(runs_dir: Path = Path("runs"), llm_factory: LLMFactory = default_
 
     # -- evaluations ---------------------------------------------------------
 
-    eval_root = runs_dir / "eval"
+    def eval_dirs() -> dict[str, Path]:
+        found = {}
+        for root in ((samples_dir / "eval") if samples_dir else None, runs_dir / "eval"):
+            if root is not None and root.is_dir():
+                for p in root.iterdir():
+                    if (p / "outputs.jsonl").exists():
+                        found[p.name] = p
+        return found
 
     @app.get("/api/evals")
     def list_evals() -> list[str]:
-        if not eval_root.is_dir():
-            return []
-        return sorted(p.name for p in eval_root.iterdir() if (p / "outputs.jsonl").exists())
+        dirs = eval_dirs()
+        return sorted(dirs, key=lambda n: (n.startswith("sample-"), n))
 
     @app.get("/api/evals/{name}")
     def get_eval(name: str) -> dict:
-        if not NAME.match(name) or not (eval_root / name / "outputs.jsonl").exists():
+        path = eval_dirs().get(name) if NAME.match(name) else None
+        if path is None:
             raise HTTPException(404, "No such evaluation.")
-        store = EvalStore(eval_root / name)
+        store = EvalStore(path)
         scenarios = load_scenarios()
         outputs, grades = store.outputs(), store.grades()
         summary = summarize(scenarios, outputs, grades, store.pairwise())
@@ -275,14 +348,11 @@ def create_app(runs_dir: Path = Path("runs"), llm_factory: LLMFactory = default_
 
     @app.get("/api/status")
     def status() -> dict:
-        keys = {
-            "openrouter": bool(os.environ.get("OPENROUTER_API_KEY")),
-            "gemini": bool(os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")),
-            "anthropic": bool(os.environ.get("ANTHROPIC_API_KEY")),
-        }
-        info: dict = {"keys": keys, "busy": active["id"] is not None, "provider": None, "model": None, "free_requests_left": None}
+        sources = {p: "page" if keys[p] else "environment" if env_key(p) else None for p in KEY_PROVIDERS}
+        sources["anthropic"] = "environment" if os.environ.get("ANTHROPIC_API_KEY") else None
+        info: dict = {"keys": sources, "busy": active["id"] is not None, "provider": None, "model": None, "free_requests_left": None}
         try:
-            llm, research = llm_factory()
+            llm, research = llm_factory(keys)
             info["model"] = getattr(llm, "model", None)
             info["provider"] = type(llm).__name__.replace("LLM", "").lower()
             info["research_model"] = getattr(research, "model", None)
@@ -305,18 +375,39 @@ def create_app(runs_dir: Path = Path("runs"), llm_factory: LLMFactory = default_
     return app
 
 
-def main() -> None:  # pragma: no cover - thin launcher
+def _free_port(host: str, start: int) -> int:
+    import socket
+
+    for port in range(start, start + 20):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+            if sock.connect_ex((host, port)) != 0:
+                return port
+    raise SystemExit(f"No free port between {start} and {start + 19}; pass --port.")
+
+
+def main(argv: Optional[list[str]] = None) -> int:  # pragma: no cover - thin launcher
     import argparse
+    import webbrowser
 
     import uvicorn
 
-    p = argparse.ArgumentParser(prog="ai-council-web", description="Serve the AI Council interface.")
-    p.add_argument("--host", default="127.0.0.1")
-    p.add_argument("--port", type=int, default=8000)
-    p.add_argument("--runs-dir", type=Path, default=Path("runs"))
-    args = p.parse_args()
-    uvicorn.run(create_app(args.runs_dir), host=args.host, port=args.port, log_level="warning")
+    p = argparse.ArgumentParser(prog="ai-council", description="Open the AI Council in your browser.")
+    p.add_argument("--port", type=int, default=8000, help="Port to serve on (the next free one is used if taken).")
+    p.add_argument("--host", default="127.0.0.1", help="Interface to listen on. Keep the default unless you know why.")
+    p.add_argument("--no-browser", action="store_true", help="Do not open a browser window.")
+    p.add_argument("--data-dir", type=Path, help="Where sessions and evaluations are kept (default ~/.ai-council).")
+    args = p.parse_args(argv)
+    if args.host not in ("127.0.0.1", "localhost"):
+        print("Warning: anyone who can reach this address can use your API keys through the page.")
+
+    port = _free_port(args.host, args.port)
+    url = f"http://{'127.0.0.1' if args.host == '0.0.0.0' else args.host}:{port}"
+    print(f"AI Council is running at {url}  (press Ctrl+C to stop)")
+    if not args.no_browser:
+        threading.Timer(1.2, lambda: webbrowser.open(url)).start()
+    uvicorn.run(create_app(args.data_dir), host=args.host, port=port, log_level="warning")
+    return 0
 
 
 if __name__ == "__main__":  # pragma: no cover
-    main()
+    raise SystemExit(main())

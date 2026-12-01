@@ -1,8 +1,11 @@
-"""Command-line entry point.
+"""The ``ai-council`` command.
 
-    ai-council "Should I launch a subscription-based AI productivity startup?"
-    ai-council "Should we migrate to Postgres?" --context-file notes.md --out runs/pg.json
-    ai-council --list-models
+    ai-council                       open the web interface in your browser (default)
+    ai-council ask "Should we ...?"  run one session in the terminal
+    ai-council models                list the models your key can use
+    ai-council eval run --name pilot run the evaluation (see ``ai-council eval --help``)
+
+``ai-council "Should we ...?"`` (a question with no sub-command) also works, as ``ask``.
 """
 
 from __future__ import annotations
@@ -11,9 +14,10 @@ import argparse
 import logging
 import os
 import sys
+import time
 from pathlib import Path
 
-from .config import CouncilConfig
+from .config import CouncilConfig, data_dir
 from .council import estimate_calls, run_council
 from .llm import (
     DEFAULT_GEMINI_MODEL,
@@ -56,11 +60,66 @@ def _progress(node: str, update: dict) -> None:
         print(f"• The Judge rules: {v.label.value} (confidence {v.confidence:.2f})", file=sys.stderr)
 
 
+TOP_HELP = """usage: ai-council [command] [options]
+
+Put a decision before the AI Council: specialised AI agents debate it and a Judge rules.
+
+commands:
+  (none)    open the web interface in your browser
+  web       the same, with options (--port, --no-browser, --host)
+  ask       run one session in the terminal: ai-council ask "Should we ...?"
+  models    list the models your API key can use
+  eval      evaluate the council against single-model baselines
+
+API keys: set OPENROUTER_API_KEY (free models) and optionally GEMINI_API_KEY (web research),
+or paste them into the web page. Sessions are saved in {data}.
+"""
+
+
+COMMANDS = ("web", "ask", "models", "eval", "help")
+WEB_FLAGS = ("--port", "--host", "--no-browser", "--data-dir")
+
+
+def route(args: list[str]) -> tuple[str, list[str]]:
+    """Which sub-command the arguments ask for, and the arguments to pass on.
+
+    No arguments, or only web-server flags, means the web interface; a bare question (or
+    one of the older terminal flags) means ``ask``."""
+    if not args:
+        return "web", []
+    first = args[0]
+    if first in COMMANDS:
+        return first, args[1:]
+    if first in ("-h", "--help"):
+        return "help", args[1:]
+    if first.split("=", 1)[0] in WEB_FLAGS:
+        return "web", args
+    return "ask", args
+
+
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(prog="ai-council", description="Put a decision before the AI Council.")
+    command, rest = route(list(sys.argv[1:] if argv is None else argv))
+    if command == "web":
+        from .web.server import main as web_main
+
+        return web_main(rest)
+    if command == "help":
+        print(TOP_HELP.format(data=data_dir()))
+        return 0
+    if command == "models":
+        return ask_main(["--list-models", *rest])
+    if command == "eval":
+        from .eval.cli import main as eval_main
+
+        return eval_main(rest)
+    return ask_main(rest)
+
+
+def ask_main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(prog="ai-council ask", description="Put a decision before the AI Council.")
     p.add_argument("question", nargs="?", help="The decision to analyse.")
     p.add_argument("--context-file", type=Path, help="Text/Markdown file with background the council should use.")
-    p.add_argument("--out", type=Path, help="Write the full run record (JSON) to this path.")
+    p.add_argument("--out", type=Path, help="Also write the full session record (JSON) to this path.")
     p.add_argument(
         "--provider",
         choices=("auto",) + PROVIDERS,
@@ -158,10 +217,16 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     print(render_report(result))
+    record = result.model_dump_json(indent=2)
+    sessions = data_dir() / "sessions"
+    sessions.mkdir(parents=True, exist_ok=True)
+    saved = sessions / f"cli-{time.strftime('%Y%m%d-%H%M%S')}.json"
+    saved.write_text(record)
+    print(f"\nSaved to {saved} (replay it in the web interface).", file=sys.stderr)
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)
-        args.out.write_text(result.model_dump_json(indent=2))
-        print(f"\nFull record written to {args.out}", file=sys.stderr)
+        args.out.write_text(record)
+        print(f"Full record also written to {args.out}", file=sys.stderr)
     return 0
 
 

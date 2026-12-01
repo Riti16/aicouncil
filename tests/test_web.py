@@ -23,9 +23,10 @@ def events(client: TestClient, url: str) -> list[dict]:
         return [json.loads(line[len("data: "):]) for line in response.iter_lines() if line.startswith("data: ")]
 
 
-def scripted_app(tmp_path, llm=None):
+def scripted_app(tmp_path, llm=None, **kw):
     llm = llm or ScriptedLLM()
-    return create_app(tmp_path, llm_factory=lambda: (llm, None), replay_speed=0), llm
+    kw.setdefault("samples_dir", None)
+    return create_app(tmp_path, llm_factory=lambda keys: (llm, None), replay_speed=0, **kw), llm
 
 
 def test_live_session_streams_every_step_and_is_saved(tmp_path):
@@ -43,7 +44,7 @@ def test_live_session_streams_every_step_and_is_saved(tmp_path):
     assert positions == {(m, r) for m in ("optimist", "skeptic", "economist", "customer") for r in (0, 1)}
 
     saved = stream[-1]["saved_as"]
-    assert (tmp_path / "web" / f"{saved}.json").exists()
+    assert (tmp_path / "sessions" / f"{saved}.json").exists()
     assert saved in [s["name"] for s in client.get("/api/saved").json()]
 
 
@@ -119,7 +120,7 @@ def test_live_session_is_refused_when_the_free_quota_cannot_cover_it(tmp_path):
         raise AssertionError("no model calls should be made")
 
     llm = OpenRouterLLM("some/model:free", api_key="k", http_client=httpx.Client(transport=httpx.MockTransport(handler)))
-    app = create_app(tmp_path, llm_factory=lambda: (llm, None), replay_speed=0)
+    app = create_app(tmp_path, llm_factory=lambda keys: (llm, None), replay_speed=0, samples_dir=None)
     response = TestClient(app).post("/api/runs", json={"question": "Should I launch?", "rounds": 1})
     assert response.status_code == 429 and "Only 5 free" in response.json()["detail"]
 
@@ -150,3 +151,49 @@ def test_sessions_saved_by_earlier_versions_can_still_be_replayed(tmp_path):
     verdict = next(e for e in stream if e["type"] == "verdict")["verdict"]
     assert verdict["claim_rulings"][0]["ruling"] == "discounted"
     assert stream[-1]["debate"]["challenges"] == len(result.challenges)
+
+
+def test_bundled_sample_works_with_no_key(tmp_path):
+    def no_key(keys):
+        from ai_council.llm import detect_provider
+
+        detect_provider({})  # raises: nothing configured
+        raise AssertionError("unreachable")
+
+    client = TestClient(create_app(tmp_path, llm_factory=no_key, replay_speed=0))
+    status = client.get("/api/status").json()
+    assert status["model"] is None
+
+    samples = [s for s in client.get("/api/saved").json() if s["sample"]]
+    assert samples, "the package should ship at least one recorded session"
+    stream = events(client, f"/api/saved/{samples[0]['name']}/events")
+    assert stream[-1]["type"] == "done" and any(e["type"] == "challenges" for e in stream)
+    assert any(name.startswith("sample-") for name in client.get("/api/evals").json())
+
+
+def test_keys_pasted_into_the_page_are_checked_used_and_never_returned(tmp_path):
+    seen = []
+    checked = []
+
+    def factory(keys):
+        seen.append(dict(keys))
+        return ScriptedLLM(), None
+
+    def checker(provider, key):
+        checked.append((provider, key))
+        return None if key.startswith("good") else "OpenRouter did not accept this key."
+
+    client = TestClient(create_app(tmp_path, llm_factory=factory, key_checker=checker, samples_dir=None, replay_speed=0))
+
+    bad = client.post("/api/keys", json={"provider": "openrouter", "key": "bad-key-123"})
+    assert bad.status_code == 400 and "did not accept" in bad.json()["detail"]
+
+    assert client.post("/api/keys", json={"provider": "openrouter", "key": "good-key-456"}).status_code == 200
+    status = client.get("/api/status")
+    assert status.json()["keys"]["openrouter"] == "page"
+    assert "good-key-456" not in status.text  # never echoed back
+    assert seen[-1]["openrouter"] == "good-key-456"  # used for model calls
+
+    client.delete("/api/keys/openrouter")
+    assert client.get("/api/status").json()["keys"]["openrouter"] in (None, "environment")
+    assert not list(tmp_path.rglob("*")) or "good-key-456" not in "".join(p.read_text() for p in tmp_path.rglob("*") if p.is_file())

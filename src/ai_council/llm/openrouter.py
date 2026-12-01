@@ -116,6 +116,13 @@ class OpenRouterLLM:
             rows.append((mode != "json-schema", m["id"], mode))
         return [f"{model_id:55} {mode}" for _, model_id, mode in sorted(rows)]
 
+    def check_key(self) -> tuple[bool, Optional[int]]:
+        """(key accepted, free requests left today). Makes no model calls."""
+        resp = self._http.get(f"{API_BASE}/key", headers=self._headers)
+        if resp.status_code != 200:
+            return False, None
+        return True, self.free_requests_remaining()
+
     def free_requests_remaining(self) -> Optional[int]:
         """Free-model requests left today for this key, if OpenRouter reports it."""
         try:

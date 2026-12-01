@@ -69,16 +69,73 @@ document.addEventListener("mousemove", (e) => {
   tip.style.top = `${e.clientY + 16}px`;
 });
 
+// ---------------------------------------------------------------- API keys
+const KEY_LABEL = { openrouter: "OpenRouter", gemini: "Gemini (research)" };
+
+function showKeys(open) {
+  $("#keys-card").hidden = !open;
+  $("#keys-toggle").setAttribute("aria-expanded", String(open));
+  if (open) $("#key-input").focus();
+}
+$("#keys-toggle").addEventListener("click", () => showKeys($("#keys-card").hidden));
+$("#status-chip").addEventListener("click", () => showKeys(true));
+
+function renderKeyList(keys) {
+  $("#key-list").innerHTML = ["openrouter", "gemini"].map((p) => {
+    const source = keys[p];
+    const text = source === "page" ? "set from this page" : source === "environment" ? "set in the environment" : "not set";
+    const forget = source === "page" ? `<button data-forget="${p}">Forget</button>` : "";
+    return `<li><b>${esc(KEY_LABEL[p])}:</b> ${esc(text)}${forget}</li>`;
+  }).join("");
+}
+
+$("#key-list").addEventListener("click", async (e) => {
+  const provider = e.target.dataset?.forget;
+  if (!provider) return;
+  await fetch(`/api/keys/${provider}`, { method: "DELETE" });
+  loadStatus();
+});
+
+$("#key-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const message = $("#key-message");
+  message.className = "small";
+  message.textContent = "Checking the key…";
+  $("#key-save").disabled = true;
+  try {
+    const res = await fetch("/api/keys", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ provider: $("#key-provider").value, key: $("#key-input").value }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "That does not look like a valid key.");
+    $("#key-input").value = "";
+    message.className = "small ok";
+    message.textContent = "Key saved. You can convene the council.";
+    await loadStatus();
+  } catch (err) {
+    message.className = "small error";
+    message.textContent = err.message;
+  } finally {
+    $("#key-save").disabled = false;
+  }
+});
+
 // ---------------------------------------------------------------- status & saved sessions
 async function loadStatus() {
   try {
     const s = await (await fetch("/api/status")).json();
     members = s.members;
+    renderKeyList(s.keys || {});
     const chip = $("#status-chip");
+    chip.classList.add("clickable");
     if (!s.model) {
-      chip.textContent = "No API key set: replay only";
+      chip.textContent = "No API key: replay only";
+      chip.title = "Click to add a free key";
       $("#convene").disabled = true;
-      $("#budget-note").textContent = "Set OPENROUTER_API_KEY (free) and restart the server to run live sessions.";
+      $("#budget-note").textContent = "Add a free OpenRouter key (API keys, top right) to run live sessions.";
+      if (!loadStatus.prompted) { showKeys(true); loadStatus.prompted = true; }
     } else {
       const left = s.free_requests_left != null ? ` · ${s.free_requests_left} free requests left today` : "";
       chip.textContent = `${s.provider} · ${s.model}${left}`;
@@ -96,7 +153,7 @@ async function loadSaved() {
   try {
     const items = await (await fetch("/api/saved")).json();
     select.innerHTML = items.length
-      ? items.map((i) => `<option value="${esc(i.name)}">${esc(i.question)} — ${esc(VERDICT_LABEL[i.verdict] ?? i.verdict)} (${new Date(i.modified * 1000).toLocaleDateString()})</option>`).join("")
+      ? items.map((i) => `<option value="${esc(i.name)}">${i.sample ? "Sample: " : ""}${esc(i.question)} — ${esc(VERDICT_LABEL[i.verdict] ?? i.verdict)}${i.sample ? "" : ` (${new Date(i.modified * 1000).toLocaleDateString()})`}</option>`).join("")
       : `<option value="">No saved sessions yet</option>`;
     $("#replay").disabled = !items.length;
   } catch {

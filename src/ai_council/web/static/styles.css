@@ -219,6 +219,19 @@ th { color: var(--muted); font-weight: 600; font-size: 0.78rem; text-transform: 
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .empty { padding: 28px; text-align: center; }
 
+/* ---------- API keys ---------- */
+.small-button { padding: 5px 10px; font-size: 0.82rem; border-radius: 8px; }
+.chip.clickable { cursor: pointer; }
+.keys { margin-bottom: 16px; display: grid; gap: 6px; }
+.keys a { color: var(--accent); }
+.key-form { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
+.key-form input { flex: 1 1 260px; min-width: 0; border-radius: 10px; border: 1px solid var(--line); background: var(--page); padding: 9px 12px; }
+.key-form .primary { margin-left: 0; }
+.key-list { list-style: none; padding: 0; margin: 4px 0 0; display: grid; gap: 4px; }
+.key-list button { margin-left: 8px; border: 0; background: none; color: var(--accent); cursor: pointer; padding: 0; font-size: inherit; }
+#key-message.error { color: var(--critical); }
+#key-message.ok { color: var(--good-text); }
+
 /* long prose collapses to a few lines; click to read it all */
 .clamp { display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
 .clamp.open { display: block; -webkit-line-clamp: unset; line-clamp: unset; }

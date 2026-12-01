@@ -40,14 +40,18 @@ def detect_provider(env: Mapping[str, str] = os.environ) -> str:
 
 
 def create_llm(
-    provider: str = "auto", model: Optional[str] = None, *, requests_per_minute: Optional[int] = None
+    provider: str = "auto",
+    model: Optional[str] = None,
+    *,
+    requests_per_minute: Optional[int] = None,
+    api_key: Optional[str] = None,
 ) -> LLMClient:
     if provider == "auto":
         provider = detect_provider()
     if provider == "openrouter":
-        return OpenRouterLLM(model or DEFAULT_OPENROUTER_MODEL, requests_per_minute=requests_per_minute)
+        return OpenRouterLLM(model or DEFAULT_OPENROUTER_MODEL, api_key=api_key, requests_per_minute=requests_per_minute)
     if provider == "gemini":
-        return GeminiLLM(model or DEFAULT_GEMINI_MODEL, requests_per_minute=requests_per_minute)
+        return GeminiLLM(model or DEFAULT_GEMINI_MODEL, api_key=api_key, requests_per_minute=requests_per_minute)
     if provider == "anthropic":
         return AnthropicLLM(model or DEFAULT_CLAUDE_MODEL)
     raise ValueError(f"Unknown provider {provider!r}; choose one of {PROVIDERS}.")

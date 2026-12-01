@@ -20,12 +20,33 @@
     </nav>
     <div class="topbar-right">
       <span id="status-chip" class="chip muted">Checking models…</span>
+      <button id="keys-toggle" class="secondary small-button" aria-expanded="false" aria-controls="keys-card">API keys</button>
       <button id="theme-toggle" class="icon-button" title="Switch light / dark" aria-label="Switch light or dark theme">◐</button>
     </div>
   </header>
 
   <main>
     <!-- ===================== Council tab ===================== -->
+    <section id="keys-card" class="card keys" hidden>
+      <h2 class="card-title">Connect a free AI model</h2>
+      <p class="small">To run live sessions, paste an <b>OpenRouter</b> key: create a free account at
+        <a href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer">openrouter.ai/keys</a> and click <b>Create Key</b>.
+        Free models allow about 50 requests a day, roughly 3 council sessions. A <b>Gemini</b> key from
+        <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">aistudio.google.com/apikey</a> is optional and adds web research.</p>
+      <p class="small muted">Keys stay on this computer: the local server holds them in memory until you stop it. They are never saved to disk or shown again.
+        You can still replay the sample session without any key.</p>
+      <form id="key-form" class="key-form">
+        <select id="key-provider" aria-label="Which service the key is for">
+          <option value="openrouter">OpenRouter (runs the council)</option>
+          <option value="gemini">Gemini (web research, optional)</option>
+        </select>
+        <input type="password" id="key-input" autocomplete="off" spellcheck="false" placeholder="Paste your key" aria-label="API key" required minlength="8">
+        <button type="submit" class="primary" id="key-save">Save key</button>
+      </form>
+      <div id="key-message" class="small" role="status"></div>
+      <ul id="key-list" class="key-list small"></ul>
+    </section>
+
     <section id="tab-council" class="tab-panel">
       <div class="ask card">
         <form id="ask-form">

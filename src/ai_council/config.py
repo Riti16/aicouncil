@@ -1,7 +1,14 @@
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Optional
+
+
+def data_dir() -> Path:
+    """Where sessions and evaluations are kept: $AI_COUNCIL_HOME, else ~/.ai-council."""
+    return Path(os.environ.get("AI_COUNCIL_HOME") or Path.home() / ".ai-council")
 
 
 @dataclass(frozen=True)

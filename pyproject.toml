@@ -1,13 +1,22 @@
 [build-system]
-requires = ["setuptools>=69"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "ai-council"
 version = "0.1.0"
-description = "Multi-agent decision intelligence: specialised agents debate a decision before a Judge rules on it."
+description = "A council of AI agents that debate a decision, challenge each other's claims, and let a Judge rule on the evidence."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Riti Dass" }]
 requires-python = ">=3.10"
+keywords = ["multi-agent", "llm", "langgraph", "debate", "decision-making", "evaluation"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
 dependencies = [
     "anthropic>=2.14",
     "google-genai>=3.6",
@@ -21,8 +30,13 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest>=8"]
 
+[project.urls]
+Homepage = "https://github.com/Riti16/aicouncil"
+Source = "https://github.com/Riti16/aicouncil"
+
 [project.scripts]
 ai-council = "ai_council.cli:main"
+# Older names, kept so existing scripts keep working.
 ai-council-eval = "ai_council.eval.cli:main"
 ai-council-web = "ai_council.web.server:main"
 
@@ -31,7 +45,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "ai_council.eval" = ["scenarios.json"]
-"ai_council.web" = ["static/*"]
+"ai_council.web" = ["static/*", "samples/*.json", "samples/eval/*/*.jsonl"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

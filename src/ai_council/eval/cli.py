@@ -1,12 +1,12 @@
 """``ai-council-eval``: run the Phase 3 evaluation.
 
-    ai-council-eval scenarios
-    ai-council-eval plan   --name pilot --scenarios s04-germany-survey,s06-supplier-prepay
-    ai-council-eval run    --name pilot --scenarios s04-germany-survey,s06-supplier-prepay
-    ai-council-eval grade  --name pilot --grader-provider gemini --pairwise council,single
-    ai-council-eval report --name pilot
-    ai-council-eval review-export --name pilot
-    ai-council-eval review-import --name pilot
+    ai-council eval scenarios
+    ai-council eval plan   --name pilot --scenarios s04-germany-survey,s06-supplier-prepay
+    ai-council eval run    --name pilot --scenarios s04-germany-survey,s06-supplier-prepay
+    ai-council eval grade  --name pilot --grader-provider openrouter --grader-model baidu/ernie-5.5-flash-preview:free
+    ai-council eval report --name pilot
+    ai-council eval review-export --name pilot
+    ai-council eval review-import --name pilot
 
 Every command can be rerun: work already done is skipped, so an evaluation can be spread
 across several days of free quota.
@@ -20,7 +20,7 @@ import logging
 import sys
 from pathlib import Path
 
-from ..config import CouncilConfig
+from ..config import CouncilConfig, data_dir
 from ..llm import CouncilLLMError, OpenRouterLLM, create_llm, detect_provider, is_free_model
 from .arms import ARMS, calls_per_run
 from .human import export_review, import_review
@@ -28,7 +28,8 @@ from .report import render_markdown, summarize
 from .runner import EvalStore, grade_outputs, plan_calls, run_eval
 from .scenarios import load_scenarios
 
-DEFAULT_ROOT = Path("runs/eval")
+def eval_root() -> Path:
+    return data_dir() / "eval"
 
 
 def _say(line: str) -> None:
@@ -46,12 +47,12 @@ def _remaining(llm) -> int | None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(prog="ai-council-eval", description="Evaluate the AI Council against single-agent baselines.")
+    p = argparse.ArgumentParser(prog="ai-council eval", description="Evaluate the AI Council against single-agent baselines.")
     sub = p.add_subparsers(dest="command", required=True)
 
     def common(sp, *, needs_name=True):
         if needs_name:
-            sp.add_argument("--name", required=True, help="Evaluation name; results go to runs/eval/<name>/.")
+            sp.add_argument("--name", required=True, help="Evaluation name; results go to ~/.ai-council/eval/<name>/.")
         sp.add_argument("--scenario-file", type=Path, help="JSON scenario file (default: built-in benchmark).")
         sp.add_argument("--scenarios", help="Comma-separated scenario ids (default: all).")
 
@@ -105,7 +106,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{s.id:24} {s.category:10} {s.question}{trap}{reviewed}")
         return 0
 
-    store = EvalStore(DEFAULT_ROOT / args.name)
+    store = EvalStore(eval_root() / args.name)
     try:
         if args.command in ("plan", "run"):
             arms = _csv(args.arms) or list(ARMS)

@@ -297,7 +297,7 @@ the council helps, where it does not, and the cost per point of improvement.
 | `eval/runner.py` | Resumable runs: every result is appended to JSONL as soon as it exists; reruns skip finished work; an exhausted quota pauses the run, and a budget check before each run stops a council run from being cut off halfway. |
 | `eval/report.py` | Per-arm metrics (repeats averaged within a scenario first), paired differences from the baseline with bootstrap 95% CIs, risk recall by category, head-to-head tallies, failure rates, cost, latency and debate dynamics. Warns when references are unreviewed or there are fewer than 10 paired scenarios. |
 | `eval/human.py` | Exports a blinded review sheet and CSV; imports the filled CSV, unblinds it, and reports human scores per arm and model–human agreement. |
-| `eval/cli.py` | `ai-council-eval scenarios / plan / run / grade / report / review-export / review-import`. |
+| `eval/cli.py` | `ai-council eval scenarios / plan / run / grade / report / review-export / review-import`. |
 
 **Free-tier budget.** One scenario through all four arms takes up to 22 calls (1 + 1 + 6 +
 14), plus 1 grading call per output and 2 per head-to-head comparison. With OpenRouter's
@@ -309,7 +309,7 @@ family so it does not compete with the arms for quota.
 
 ## 6. Phase 4: interface (implemented in `src/ai_council/web/`)
 
-A FastAPI server (`ai-council-web`) and a single page with no build step (plain HTML, CSS
+A FastAPI server (`ai-council`, which opens the page in your browser) and a single page with no build step (plain HTML, CSS
 and JavaScript in `web/static/`).
 
 **One event stream drives the page.** `run_council(on_update=...)` already reports each
@@ -322,7 +322,8 @@ live sessions and replays share one code path in the browser, and replays cost n
 | Endpoint | Purpose |
 |---|---|
 | `POST /api/runs`, `GET /api/runs/{id}/events` | start a live session and stream it; one at a time, and refused up front if today's free quota cannot cover it |
-| `GET /api/saved`, `GET /api/saved/{name}/events` | list and replay saved sessions (`runs/*.json`, `runs/web/*.json`); files from earlier record versions are upgraded on load |
+| `GET /api/saved`, `GET /api/saved/{name}/events` | list and replay saved sessions (`~/.ai-council/sessions/` plus the bundled sample); files from earlier record versions are upgraded on load |
+| `POST /api/keys`, `DELETE /api/keys/{provider}` | set or forget an API key pasted into the page; checked first, kept in memory only |
 | `GET /api/evals`, `GET /api/evals/{name}` | evaluation summaries for the dashboard |
 | `GET /api/status` | provider, model, free requests left, roster |
 
@@ -355,7 +356,7 @@ src/ai_council/
   agents/specs.py   the four council roles as data (incl. challenge duties)
   agents/roles.py   Framer, Researcher, CouncilMember, Judge
   render.py, cli.py Markdown report and `ai-council` command
-  eval/             Phase 3: scenarios, arms, grading, runner, report, human review, `ai-council-eval`
-  web/              Phase 4: FastAPI server, event stream, replay, static page (`ai-council-web`)
+  eval/             Phase 3: scenarios, arms, grading, runner, report, human review (`ai-council eval`)
+  web/              Phase 4: FastAPI server, event stream, replay, static page, bundled samples
 tests/              offline tests with a scripted LLM
 ```

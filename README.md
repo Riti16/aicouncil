@@ -156,6 +156,16 @@ A real exchange from the bundled sample session:
 
 ![The debate floor](docs/images/debate.jpg)
 
+**Reading the stance chart.** Every member picks one of five stances, from *Oppose*
+("don't do it") to *Support* ("do it"). The filled dot shows where a member stands after
+the debate; if it changed its mind, a hollow dot and a line show where it started. Under
+the chart, one line per member says in plain words whether its stance changed and how
+its confidence (0 = not sure at all, 1 = certain) moved, and a key explains the five
+stances. In the sample below nobody changed stance, but the Optimist became less sure
+(0.72 → 0.65) after the other three members challenged its pricing claim.
+
+![Where each member stands](docs/images/stances.jpg)
+
 ---
 
 ## Why this is not just five chatbots

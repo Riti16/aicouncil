@@ -137,8 +137,9 @@ flowchart TD
    partially conceding or rebutting, then withdraws, narrows or adds claims. **A member
    may only change its stance by citing the challenge that persuaded it**; otherwise the
    change is flagged to the Judge.
-6. **Another round** runs only while positions are still moving (up to the limit you
-   choose).
+6. **One round only.** The app allows a single debate round, so a session costs at most
+   14 requests even if members change their positions; those changes go straight to the
+   Judge, who decides whether each one was justified.
 7. **The Judge** sees the evidence, final positions, withdrawn claims, the full exchange
    of challenges and replies, and how each member's stance moved. It returns a verdict
    (`GO`, `CONDITIONAL GO`, `NO GO` or `NEED MORE INFORMATION`), a ruling on the claims that
@@ -239,7 +240,7 @@ Tip: to type a shorter command, install it once with
 | `ai-council` | Open the web interface (`--port`, `--no-browser`) |
 | `ai-council ask "question"` | Run one session in the terminal and print the report |
 | `ai-council ask "question" --context-file notes.md` | Give the council background information |
-| `ai-council ask "question" --rounds 2` | Allow a second debate round (`--rounds 0` skips the debate) |
+| `ai-council ask "question" --rounds 0` | Skip the debate: opening statements and the Judge only (6 requests) |
 | `ai-council ask "question" --judge-model <model>` | Use a different model for the Judge |
 | `ai-council models` | List the models your key can use |
 | `ai-council eval ...` | Run the evaluation ([below](#does-the-council-actually-decide-better)) |
@@ -323,7 +324,8 @@ as a flowchart engine:
 - **`Send`** runs the four members in parallel, giving each only the information it is
   allowed to see at that step.
 - **Join nodes** wait for all four before moving on; a **conditional edge** decides
-  whether to debate another round or go to the Judge.
+  whether to debate or go to the Judge (the app allows one round; the graph itself can do
+  more, stopping early once positions settle).
 
 Every model call fills in a fixed form (a Pydantic schema), so answers are structured data
 rather than free text. The code then adds IDs, checks references and enforces the debate

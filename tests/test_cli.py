@@ -24,3 +24,11 @@ from ai_council.cli import route
 )
 def test_arguments_select_the_right_mode(args, expected):
     assert route(args) == expected
+
+
+def test_terminal_allows_at_most_one_debate_round(capsys):
+    from ai_council.cli import ask_main
+
+    with pytest.raises(SystemExit):
+        ask_main(["Should we hire?", "--rounds", "2"])
+    assert "invalid choice" in capsys.readouterr().err

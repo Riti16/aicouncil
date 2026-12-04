@@ -6,6 +6,12 @@ from pathlib import Path
 from typing import Optional
 
 
+# The app (web page and `ai-council ask`) allows at most one debate round: a session then
+# costs at most 14 requests whatever happens. Library code can still pass a larger
+# CouncilConfig.max_rounds; later rounds run only while positions are still moving.
+MAX_DEBATE_ROUNDS = 1
+
+
 def data_dir() -> Path:
     """Where sessions and evaluations are kept: $AI_COUNCIL_HOME, else ~/.ai-council."""
     return Path(os.environ.get("AI_COUNCIL_HOME") or Path.home() / ".ai-council")

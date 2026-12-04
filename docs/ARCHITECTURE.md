@@ -45,7 +45,9 @@ END
 
 A default run has one debate round: 1 framing + 1 research + N opening + N
 cross-examination + up to N revision calls + 1 Judge, so 15 calls with four members.
-Later rounds (`--rounds`) run only while something is still moving.
+The app caps debates at one round (`MAX_DEBATE_ROUNDS`), so a session costs at most 14
+requests; library callers can pass a larger `CouncilConfig.max_rounds`, and later rounds
+then run only while something is still moving.
 
 **One change from the original sketch:** the Customer runs in parallel with the other
 three rather than after them. In the opening round every member should commit to a

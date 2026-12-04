@@ -153,6 +153,16 @@ select { border-radius: 8px; border: 1px solid var(--line); background: var(--pa
 #tracker .axis-label { fill: var(--muted); font-size: 11.5px; }
 #tracker .track { stroke: var(--line); stroke-width: 1; }
 #tracker .tick { stroke: var(--axis); stroke-width: 1; }
+.tracker-notes { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 4px; color: var(--ink-2); }
+.tracker-notes li { display: block; padding-left: 16px; text-indent: -16px; }
+.tracker-notes .dot { margin-right: 7px; }
+.stance-key { margin-top: 14px; padding: 12px 14px; border-radius: 10px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); }
+.stance-key h3 { font-size: 0.85rem; font-weight: 650; margin-bottom: 6px; }
+.stance-key table { width: auto; font-size: 0.85rem; }
+.stance-key th, .stance-key td { border: 0; padding: 2px 12px 2px 0; text-transform: none; letter-spacing: 0; font-size: 0.85rem; }
+.stance-key th { color: var(--ink); font-weight: 600; white-space: nowrap; }
+.stance-key td { color: var(--ink-2); }
+.stance-key p { margin-top: 8px; }
 .debate { display: grid; gap: 10px; max-height: 620px; overflow: auto; padding-right: 4px; }
 .round-label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 650; margin-top: 4px; }
 .exchange { border-radius: 10px; padding: 10px 12px; background: var(--surface-2); display: grid; gap: 6px; animation: rise 0.35s ease; }
@@ -220,7 +230,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .empty { padding: 28px; text-align: center; }
 
 /* ---------- API keys ---------- */
-.small-button { padding: 5px 10px; font-size: 0.82rem; border-radius: 8px; }
+.small-button { padding: 5px 10px; font-size: 0.82rem; border-radius: 8px; white-space: nowrap; }
 .chip.clickable { cursor: pointer; }
 .keys { margin-bottom: 16px; display: grid; gap: 6px; }
 .keys a { color: var(--accent); }

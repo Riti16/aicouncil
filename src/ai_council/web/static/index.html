@@ -57,8 +57,8 @@
             <textarea id="context" rows="3" placeholder="Optional. The council treats this as information you supplied."></textarea>
           </details>
           <div class="ask-row">
-            <label class="inline">Debate rounds
-              <select id="rounds"><option value="0">0 (no debate)</option><option value="1" selected>1</option><option value="2">2</option></select>
+            <label class="inline">Debate
+              <select id="rounds"><option value="1" selected>1 round (up to 14 requests)</option><option value="0">No debate (6 requests)</option></select>
             </label>
             <label class="inline"><input type="checkbox" id="research" checked> Web research</label>
             <span id="budget-note" class="muted small"></span>
@@ -110,8 +110,22 @@
         <div class="two-col">
           <section class="card">
             <h2 class="card-title">Where each member stands</h2>
-            <p class="muted small">Hollow dot: opening position. Filled dot: latest position. Hover for confidence.</p>
+            <p class="muted small">Filled dot: where each member stands now. If a member changed its stance in the debate, a hollow dot and a line show where it started. Hover a dot for confidence.</p>
             <div id="tracker"></div>
+            <ul id="tracker-notes" class="tracker-notes small" aria-live="polite"></ul>
+            <div class="stance-key">
+              <h3>What the stances mean</h3>
+              <table>
+                <tbody>
+                  <tr><th scope="row">Oppose</th><td>"Don't do it."</td></tr>
+                  <tr><th scope="row">Lean oppose</th><td>"Probably don't do it."</td></tr>
+                  <tr><th scope="row">Conditional</th><td>"Do it only if certain conditions are met."</td></tr>
+                  <tr><th scope="row">Lean support</th><td>"Probably do it."</td></tr>
+                  <tr><th scope="row">Support</th><td>"Do it."</td></tr>
+                </tbody>
+              </table>
+              <p class="small muted"><b>Opening</b> is a member's stance in its first statement, before the debate. <b>Now</b> is its stance after answering the challenges. The number in brackets is its confidence in that stance, from 0 (not sure at all) to 1 (certain).</p>
+            </div>
           </section>
           <section class="card">
             <h2 class="card-title">Debate floor</h2>

@@ -34,7 +34,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
 
 from ..agents.specs import COUNCIL_MEMBERS
-from ..config import CouncilConfig, data_dir
+from ..config import MAX_DEBATE_ROUNDS, CouncilConfig, data_dir
 from ..council import CouncilResult, estimate_calls, load_council_result, run_council
 from ..eval.report import summarize
 from ..eval.runner import EvalStore
@@ -66,7 +66,7 @@ class KeyRequest(BaseModel):
 class RunRequest(BaseModel):
     question: str = Field(min_length=3, max_length=2000)
     context: Optional[str] = Field(default=None, max_length=8000)
-    rounds: int = Field(default=1, ge=0, le=3)
+    rounds: int = Field(default=1, ge=0, le=MAX_DEBATE_ROUNDS)
     research: bool = True
 
 
@@ -365,6 +365,15 @@ def create_app(
             for m in COUNCIL_MEMBERS
         ]
         return jsonable(info)
+
+    @app.middleware("http")
+    async def always_fresh_page(request, call_next):
+        # The page is small and local: make browsers check for a newer version every time,
+        # so an upgraded app never runs with a stale cached script or stylesheet.
+        response = await call_next(request)
+        if request.url.path == "/" or request.url.path.startswith("/static/"):
+            response.headers["Cache-Control"] = "no-cache"
+        return response
 
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
 

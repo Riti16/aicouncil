@@ -292,6 +292,7 @@ function handle(ev) {
       finishSteps();
       renderStats();
       renderDebate();
+      renderTrackerNotes();
       stream?.close();
       busy(false);
       loadSaved();
@@ -436,6 +437,28 @@ function renderTracker() {
   });
   svg += "</svg>";
   $("#tracker").innerHTML = svg;
+  renderTrackerNotes();
+}
+
+// One plain-language line per member: unchanged, changed, or opening only.
+function renderTrackerNotes() {
+  const debated = members.some((m) => (latest(m.id)?.round ?? 0) > 0);
+  $("#tracker-notes").innerHTML = members.map((m) => {
+    const opening = state.positions[m.id]?.[0];
+    if (!opening) return "";
+    const now = latest(m.id);
+    const conf = (a) => a.confidence.toFixed(2);
+    let text;
+    if (!now || now.round === 0) {
+      text = `${STANCE_LABEL[opening.stance]} (${conf(opening)})` +
+        (state.finished && !debated ? ", no debate in this session" : debated ? "" : ", opening statement");
+    } else if (now.stance === opening.stance) {
+      text = `${STANCE_LABEL[now.stance]}, <b>unchanged</b> by the debate (confidence ${conf(opening)} → ${conf(now)})`;
+    } else {
+      text = `<b>changed</b> from ${STANCE_LABEL[opening.stance]} (${conf(opening)}) to ${STANCE_LABEL[now.stance]} (${conf(now)})`;
+    }
+    return `<li style="--member:${memberColor(m.id)}"><span class="dot"></span><b>${esc(m.name.replace(/^The /, ""))}:</b> ${text}</li>`;
+  }).join("");
 }
 
 function renderDebate() {

@@ -17,7 +17,7 @@ import sys
 import time
 from pathlib import Path
 
-from .config import CouncilConfig, data_dir
+from .config import MAX_DEBATE_ROUNDS, CouncilConfig, data_dir
 from .council import estimate_calls, run_council
 from .llm import (
     DEFAULT_GEMINI_MODEL,
@@ -138,8 +138,9 @@ def ask_main(argv: list[str] | None = None) -> int:
     p.add_argument(
         "--rounds",
         type=int,
+        choices=range(0, MAX_DEBATE_ROUNDS + 1),
         default=CouncilConfig.max_rounds,
-        help="Debate rounds after opening statements (0 = no debate). Later rounds run only while positions move.",
+        help="1 = one debate round (default, at most 14 requests); 0 = no debate (6 requests).",
     )
     p.add_argument("--no-research", action="store_true", help="Skip the web-research step.")
     p.add_argument("--member-effort", choices=EFFORTS, default=CouncilConfig.member_effort)

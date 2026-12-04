@@ -129,7 +129,8 @@ def test_page_and_status_are_served(tmp_path):
     app, _ = scripted_app(tmp_path)
     client = TestClient(app)
     assert "AI Council" in client.get("/").text
-    assert client.get("/static/app.js").status_code == 200
+    script = client.get("/static/app.js")
+    assert script.status_code == 200 and script.headers["cache-control"] == "no-cache"
     status = client.get("/api/status").json()
     assert status["model"] == "scripted" and [m["id"] for m in status["members"]] == ["optimist", "skeptic", "economist", "customer"]
 
@@ -197,3 +198,9 @@ def test_keys_pasted_into_the_page_are_checked_used_and_never_returned(tmp_path)
     client.delete("/api/keys/openrouter")
     assert client.get("/api/status").json()["keys"]["openrouter"] in (None, "environment")
     assert not list(tmp_path.rglob("*")) or "good-key-456" not in "".join(p.read_text() for p in tmp_path.rglob("*") if p.is_file())
+
+
+def test_the_page_allows_at_most_one_debate_round(tmp_path):
+    app, llm = scripted_app(tmp_path)
+    response = TestClient(app).post("/api/runs", json={"question": "Should I launch?", "rounds": 2})
+    assert response.status_code == 422 and llm.calls == []

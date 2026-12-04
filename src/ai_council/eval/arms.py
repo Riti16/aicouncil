@@ -13,14 +13,17 @@ grader cannot tell which system produced an output and the metrics compare like 
 from __future__ import annotations
 
 import time
+from dataclasses import dataclass
 from typing import Callable, Optional
 
 from pydantic import BaseModel, Field
 
 from ..config import CouncilConfig
+from ..agents.roles import Judge
+from ..agents.specs import COUNCIL_MEMBERS
 from ..council import DebateStats, run_council
-from ..llm import LLMClient
-from ..schemas import ClaimOutput, LLMCall, RiskAssessment, VerdictLabel
+from ..llm import CouncilLLMError, LLMClient
+from ..schemas import Claim, ClaimOutput, LLMCall, RiskAssessment, Verdict, VerdictLabel
 
 ARMS = ("single", "deliberate", "council_no_debate", "council")
 
@@ -119,13 +122,8 @@ def run_single(llm: LLMClient, question: str, context: Optional[str], *, deliber
     return decision, [result.call]
 
 
-def run_council_arm(
-    llm: LLMClient, question: str, context: Optional[str], *, config: CouncilConfig, judge_llm: Optional[LLMClient] = None
-) -> tuple[Decision, list[LLMCall], DebateStats]:
-    result = run_council(question, context=context, llm=llm, config=config, judge_llm=judge_llm)
-    v = result.verdict
-    standing = [c for a in result.final_positions().values() for c in a.claims]
-    decision = Decision(
+def _decision(v: Verdict, claims: list[Claim]) -> Decision:
+    return Decision(
         label=v.label,
         confidence=v.confidence,
         recommendation=v.recommendation,
@@ -135,9 +133,62 @@ def run_council_arm(
         uncertainties=v.uncertainties,
         verdict_would_change_if=v.verdict_would_change_if,
         next_steps=v.next_steps,
-        claims=[ClaimOutput(**c.model_dump(include=set(ClaimOutput.model_fields))) for c in standing],
+        claims=[ClaimOutput(**c.model_dump(include=set(ClaimOutput.model_fields))) for c in claims],
     )
-    return decision, result.calls, result.debate
+
+
+def run_council_arm(
+    llm: LLMClient, question: str, context: Optional[str], *, config: CouncilConfig, judge_llm: Optional[LLMClient] = None
+) -> tuple[Decision, list[LLMCall], DebateStats]:
+    result = run_council(question, context=context, llm=llm, config=config, judge_llm=judge_llm)
+    standing = [c for a in result.final_positions().values() for c in a.claims]
+    return _decision(result.verdict, standing), result.calls, result.debate
+
+
+@dataclass
+class PairedCouncil:
+    """The council with debate, and the no-debate verdict on the same opening statements."""
+
+    council: tuple[Decision, list[LLMCall], DebateStats, float]
+    no_debate: Optional[tuple[Decision, list[LLMCall], float]]
+    no_debate_error: Optional[str] = None
+
+
+def run_council_pair(
+    llm: LLMClient,
+    question: str,
+    context: Optional[str],
+    *,
+    config: CouncilConfig,
+    judge_llm: Optional[LLMClient] = None,
+) -> PairedCouncil:
+    """Run the full council once, then ask the Judge to rule on the opening statements alone.
+
+    A standalone no-debate run would repeat the framing and the four opening statements (6
+    calls); reusing them costs 1 extra call. It is also a cleaner comparison: both verdicts
+    start from identical opening statements, so the difference is the debate itself. The
+    no-debate record still lists the shared calls, so its cost and time read as if it had
+    run on its own."""
+    start = time.perf_counter()
+    result = run_council(question, context=context, llm=llm, config=config, judge_llm=judge_llm)
+    council_seconds = round(time.perf_counter() - start, 3)
+    standing = [c for a in result.final_positions().values() for c in a.claims]
+    council = (_decision(result.verdict, standing), result.calls, result.debate, council_seconds)
+
+    opening = [a for a in result.assessments if a.round == 0]
+    judge = Judge(judge_llm or llm, config.judge_effort, COUNCIL_MEMBERS)
+    try:
+        verdict, call = judge.rule(question, context, result.frame, result.evidence, opening, [], [], result.research_note)
+    except CouncilLLMError as e:
+        if e.quota_exhausted:
+            raise
+        return PairedCouncil(council=council, no_debate=None, no_debate_error=str(e))
+    shared = [c for c in result.calls if c.node in ("frame_problem", "research", "opening_statement")]
+    openings = [c.latency_s for c in shared if c.node == "opening_statement"]
+    # Standalone wall time: framing and research in sequence, openings in parallel, then the Judge.
+    seconds = sum(c.latency_s for c in shared if c.node != "opening_statement") + max(openings, default=0) + call.latency_s
+    no_debate = (_decision(verdict, [c for a in opening for c in a.claims]), [*shared, call], round(seconds, 3))
+    return PairedCouncil(council=council, no_debate=no_debate)
 
 
 ArmRunner = Callable[[str, Optional[str]], tuple[Decision, list[LLMCall], Optional[DebateStats]]]
@@ -166,6 +217,9 @@ def make_arm(
         cfg = CouncilConfig(**{**base_config.__dict__, "max_rounds": max(1, base_config.max_rounds)})
         return lambda q, c: run_council_arm(llm, q, c, config=cfg, judge_llm=judge_llm)
     raise ValueError(f"Unknown arm {arm!r}; choose from {ARMS}.")
+
+
+PAIRED_NO_DEBATE_CALLS = 1  # the extra Judge call when council_no_debate rides on a council run
 
 
 def calls_per_run(arm: str, members: int = 4, rounds: int = 1) -> int:

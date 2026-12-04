@@ -22,7 +22,7 @@ from pathlib import Path
 
 from ..config import CouncilConfig, data_dir
 from ..llm import CouncilLLMError, OpenRouterLLM, create_llm, detect_provider, is_free_model
-from .arms import ARMS, calls_per_run
+from .arms import ARMS
 from .human import export_review, import_review
 from .report import render_markdown, summarize
 from .runner import EvalStore, grade_outputs, plan_calls, run_eval
@@ -131,9 +131,9 @@ def main(argv: list[str] | None = None) -> int:
                 judge_llm.rate_limiter = llm.rate_limiter
             store.write_meta({"provider": provider, "model": llm.model, "judge_model": getattr(judge_llm, "model", None), "arms": arms})
 
-            def can_afford(arm: str) -> bool:
+            def can_afford(calls: int) -> bool:
                 left = _remaining(llm)
-                return left is None or left - args.reserve >= calls_per_run(arm)
+                return left is None or left - args.reserve >= calls
 
             left = _remaining(llm)
             if left is not None:

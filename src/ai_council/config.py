@@ -15,13 +15,14 @@ def data_dir() -> Path:
 class CouncilConfig:
     """Run-time knobs that change behaviour without changing the graph's shape.
 
-    Effort is set per role: framing is a light task, members argue at moderate depth,
-    and the Judge, whose output is the product, gets the most reasoning.
+    Effort is set per role. Members reason at low effort because they make most of the
+    calls, and lower effort cuts their hidden reasoning tokens. The Judge, whose output is
+    the product, gets the most reasoning.
     """
 
     framing_effort: str = "low"
     research_effort: str = "low"
-    member_effort: str = "medium"
+    member_effort: str = "low"
     judge_effort: str = "high"
 
     # Debate rounds after the opening statements. Each round is a cross-examination plus a

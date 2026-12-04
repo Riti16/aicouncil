@@ -269,7 +269,7 @@ Four systems answer the same decisions with the same model:
 |---|---|---|
 | **Single call** | One model, one answer | The normal "just ask the AI" baseline |
 | **Single call, deliberate** | One call at higher effort, told to argue four perspectives itself | Separates "more thinking" from "more agents" |
-| **Council, no debate** | Opening statements and the Judge only | Measures what the separate perspectives add |
+| **Council, no debate** | Opening statements and the Judge only (in the benchmark it reuses the full council's opening statements, so it costs one extra call) | Measures what the separate perspectives add |
 | **Council with debate** | The full process | Measures what the debate adds on top |
 
 A separate model, ideally from a different family, grades every answer **blind** against

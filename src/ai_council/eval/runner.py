@@ -18,7 +18,7 @@ from pydantic import BaseModel
 
 from ..config import CouncilConfig
 from ..llm import CouncilLLMError, LLMClient
-from .arms import ArmResult, calls_per_run, make_arm, timed
+from .arms import PAIRED_NO_DEBATE_CALLS, ArmResult, calls_per_run, make_arm, run_council_pair, timed
 from .grading import Grade, PairwiseResult, compare, grade
 from .scenarios import Scenario
 
@@ -106,36 +106,59 @@ def run_eval(
     judge_llm: Optional[LLMClient] = None,
     retry_errors: bool = False,
     on_progress: Optional[Progress] = None,
-    can_afford: Optional[Callable[[str], bool]] = None,
+    can_afford: Optional[Callable[[int], bool]] = None,
 ) -> RunStatus:
     """Run every pending (scenario, arm, repeat).
 
-    ``can_afford(arm)`` is checked before each run; returning False pauses the evaluation
-    so a council run is never cut off halfway by a daily quota."""
+    When both ``council`` and ``council_no_debate`` are pending for a scenario, they come
+    from one council run (see ``run_council_pair``): 15 calls instead of 20.
+
+    ``can_afford(calls)`` is checked before each run with the number of calls it needs;
+    returning False pauses the evaluation so a run is never cut off halfway by a daily quota."""
     say = on_progress or (lambda _: None)
     runners = {arm: make_arm(arm, llm, base_config=base_config, judge_llm=judge_llm) for arm in arms}
+    debate_config = CouncilConfig(**{**base_config.__dict__, "max_rounds": max(1, base_config.max_rounds)})
     todo = pending_runs(store, scenarios, arms, repeats, retry_errors)
+    pending = {(s.id, arm, rep) for s, arm, rep in todo}
     status = RunStatus(remaining=len(todo))
-    for scenario, arm, rep in todo:
-        if can_afford is not None and not can_afford(arm):
-            status.paused, status.reason = True, f"not enough quota left today for a {arm} run"
-            break
-        say(f"{scenario.id} / {arm} / run {rep + 1}")
-        try:
-            decision, calls, debate, seconds = timed(runners[arm], scenario.question, scenario.context)
-            result = ArmResult(
-                scenario_id=scenario.id, arm=arm, repeat=rep, decision=decision, calls=calls, debate=debate, wall_time_s=seconds
-            )
+
+    def record(result: ArmResult) -> None:
+        store.add_output(result)
+        status.remaining -= 1
+        if result.error:
+            status.failed += 1
+            say(f"  failed: {result.error}")
+        else:
             status.completed += 1
+
+    for scenario, arm, rep in todo:
+        paired = arm == "council" and (scenario.id, "council_no_debate", rep) in pending
+        if arm == "council_no_debate" and (scenario.id, "council", rep) in pending:
+            continue  # produced together with the council run for this scenario
+        needed = calls_per_run(arm) + (PAIRED_NO_DEBATE_CALLS if paired else 0)
+        if can_afford is not None and not can_afford(needed):
+            status.paused, status.reason = True, f"not enough quota left today for the next run ({needed} calls)"
+            break
+        say(f"{scenario.id} / {arm}{' + council_no_debate' if paired else ''} / run {rep + 1}")
+        base = {"scenario_id": scenario.id, "repeat": rep}
+        try:
+            if paired:
+                pair = run_council_pair(llm, scenario.question, scenario.context, config=debate_config, judge_llm=judge_llm)
+                decision, calls, debate, seconds = pair.council
+                record(ArmResult(**base, arm="council", decision=decision, calls=calls, debate=debate, wall_time_s=seconds))
+                if pair.no_debate is not None:
+                    nd_decision, nd_calls, nd_seconds = pair.no_debate
+                    record(ArmResult(**base, arm="council_no_debate", decision=nd_decision, calls=nd_calls, wall_time_s=nd_seconds))
+                else:
+                    record(ArmResult(**base, arm="council_no_debate", error=pair.no_debate_error))
+            else:
+                decision, calls, debate, seconds = timed(runners[arm], scenario.question, scenario.context)
+                record(ArmResult(**base, arm=arm, decision=decision, calls=calls, debate=debate, wall_time_s=seconds))
         except CouncilLLMError as e:
             if e.quota_exhausted:
                 status.paused, status.reason = True, str(e)
                 break
-            result = ArmResult(scenario_id=scenario.id, arm=arm, repeat=rep, error=str(e))
-            status.failed += 1
-            say(f"  failed: {e}")
-        store.add_output(result)
-        status.remaining -= 1
+            record(ArmResult(**base, arm=arm, error=str(e)))
     return status
 
 
@@ -197,8 +220,11 @@ def plan_calls(
     else:
         todo = [(s, a, r) for s in scenarios for r in range(repeats) for a in arms]
     per_arm: dict[str, int] = {}
-    for _, arm, _ in todo:
-        per_arm[arm] = per_arm.get(arm, 0) + calls_per_run(arm, members, rounds)
+    pending = {(s.id, arm, rep) for s, arm, rep in todo}
+    for s, arm, rep in todo:
+        paired = arm == "council_no_debate" and (s.id, "council", rep) in pending
+        cost = PAIRED_NO_DEBATE_CALLS if paired else calls_per_run(arm, members, rounds)
+        per_arm[arm] = per_arm.get(arm, 0) + cost
     arm_calls = sum(per_arm.values())
     grading_calls = len(todo) + (2 * len(scenarios) * repeats if pairwise else 0)
     return {

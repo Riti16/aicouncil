@@ -128,12 +128,12 @@ def cross_examination_prompt(
     duty: str,
     names: dict[str, str],
 ) -> str:
-    positions = "\n\n".join(render_assessment(a, names.get(a.agent_id)) for a in others)
+    positions = "\n\n".join(render_for_challenge(a, names.get(a.agent_id)) for a in others)
     return (
         f"{_question_block(question, context)}\n\n"
         f"{render_frame(frame)}\n\n"
         f"{render_evidence(evidence)}\n\n"
-        f"<your_position>\n{render_assessment(own, names.get(own.agent_id))}\n</your_position>\n\n"
+        f"<your_position>\n{render_for_challenge(own, names.get(own.agent_id))}\n</your_position>\n\n"
         f"<other_members>\n{positions}\n</other_members>\n\n"
         f"Cross-examination, round {own.round + 1}. Your duty this round: {duty}\n\n"
         "Issue one to three challenges, each aimed at one specific claim id belonging to another member. "
@@ -304,6 +304,22 @@ def render_assessment(a: AgentAssessment, name: Optional[str] = None) -> str:
         f"Open questions:\n{_bullets(a.open_questions)}\n"
         f"Recommendation: {a.recommendation}\n"
         f"{extra}"
+        f"</member>"
+    )
+
+
+def render_for_challenge(a: AgentAssessment, name: Optional[str] = None) -> str:
+    """What a cross-examiner needs to pick targets: the thesis, every claim with its basis,
+    and what would change the member's mind. Risks, conditions, open questions and the
+    recommendation are left out of this, the most repeated prompt (about a fifth smaller
+    on the recorded sample session)."""
+    claims = "\n".join(render_claim(c) for c in a.claims) or "  (none standing)"
+    return (
+        f'<member id="{a.agent_id}" name="{name or a.agent_id}" round="{a.round}">\n'
+        f"Thesis: {a.thesis}\n"
+        f"Stance: {a.stance.value} (confidence {a.confidence:.2f})\n"
+        f"Claims:\n{claims}\n"
+        f"Would change my mind:\n{_bullets(a.would_change_my_mind)}\n"
         f"</member>"
     )
 

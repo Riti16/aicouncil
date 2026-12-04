@@ -299,11 +299,21 @@ the council helps, where it does not, and the cost per point of improvement.
 | `eval/human.py` | Exports a blinded review sheet and CSV; imports the filled CSV, unblinds it, and reports human scores per arm and model–human agreement. |
 | `eval/cli.py` | `ai-council eval scenarios / plan / run / grade / report / review-export / review-import`. |
 
-**Free-tier budget.** One scenario through all four arms takes up to 22 calls (1 + 1 + 6 +
-14), plus 1 grading call per output and 2 per head-to-head comparison. With OpenRouter's
-50 free requests a day, that is about two scenarios a day; the full 12-scenario benchmark
-takes roughly a week of free quota. Grading can run on a different provider or model
-family so it does not compete with the arms for quota.
+**Free-tier budget.** When `council` and `council_no_debate` run together, the no-debate
+verdict is a second Judge call on the council run's own opening statements
+(`run_council_pair`): 1 extra call instead of a separate 6-call run, and a cleaner
+comparison because both verdicts start from identical openings. Its record still lists the
+shared calls, so its reported cost and time read as if it had run alone. One scenario
+through all four arms therefore takes up to 17 calls (1 + 1 + 1 + 14), plus 1 grading call
+per output and 2 per head-to-head comparison: about 23 per scenario, or roughly 6 days of
+OpenRouter's 50 free daily requests for the full 12-scenario benchmark. Grading can run on
+a different provider or model family so it does not compete with the arms for quota.
+
+**Token use.** Members reason at low effort by default (`CouncilConfig.member_effort`),
+and cross-examiners see a slim view of the other positions (thesis, claims with their
+basis, and what would change each member's mind). Together with the six-claim cap, the
+positions in each cross-examination prompt are about half the size they were in the
+recorded sample session.
 
 ---
 

@@ -63,6 +63,10 @@ def test_members_see_only_what_each_step_allows(llm):
     for call in llm.by_node("cross_examine"):
         others = [m.id for m in COUNCIL_MEMBERS if m.id != call.agent_id]
         assert all(f"THESIS-OF-{o}" in call.prompt for o in others)
+        assert "basis:" in call.prompt and "Would change my mind:" in call.prompt  # what challengers aim at
+        assert "Risks:" not in call.prompt and "Recommendation:" not in call.prompt  # trimmed to save tokens
+    revision = llm.by_node("respond_and_revise")[0]
+    assert "Risks:" in revision.prompt  # a member revising its own position still sees all of it
     skeptic_revision = next(c for c in llm.by_node("respond_and_revise") if c.agent_id == "skeptic")
     assert "[CH1-OPT-1]" in skeptic_revision.prompt  # the optimist's challenge to SKE-1
     assert "[CH1-SKE-1]" not in skeptic_revision.prompt  # its own challenge is addressed to someone else

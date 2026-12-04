@@ -103,9 +103,44 @@ def test_failed_runs_are_recorded_and_retried_only_on_request(tmp_path):
 
 def test_budget_guard_pauses_before_a_run_that_would_not_fit(tmp_path):
     llm = ScriptedLLM()
-    status = run_eval(EvalStore(tmp_path), [SCENARIO], ["single", "council"], llm, can_afford=lambda arm: arm != "council")
-    assert status.paused and "council" in status.reason
+    asked = []
+    status = run_eval(
+        EvalStore(tmp_path), [SCENARIO], ["single", "council"], llm, can_afford=lambda calls: asked.append(calls) or calls < 14
+    )
+    assert status.paused and "14 calls" in status.reason
+    assert asked == [1, 14]
     assert [c.node for c in llm.calls] == ["single"]
+
+
+def test_no_debate_arm_reuses_the_council_opening_statements(tmp_path):
+    from ai_council.eval import plan_calls
+
+    store = EvalStore(tmp_path)
+    arms = ["council_no_debate", "council"]
+    assert plan_calls([SCENARIO], arms, 1, store=store)["per_arm"] == {"council_no_debate": 1, "council": 14}
+
+    llm = ScriptedLLM()
+    asked = []
+    status = run_eval(store, [SCENARIO], arms, llm, can_afford=lambda calls: asked.append(calls) or True)
+
+    assert status.completed == 2 and asked == [15]
+    nodes = [c.node for c in llm.calls]
+    assert nodes.count("opening_statement") == 4 and nodes.count("judge") == 2 and len(nodes) == 15
+    no_debate_judge = llm.by_node("judge")[-1].prompt
+    assert "<debate_transcript>" not in no_debate_judge and 'round="1"' not in no_debate_judge
+
+    results = {r.arm: r for r in store.outputs()}
+    shared = [c.request_id for c in results["council"].calls if c.node in ("frame_problem", "opening_statement")]
+    assert [c.node for c in results["council_no_debate"].calls].count("opening_statement") == 4
+    assert results["council_no_debate"].calls[-1].node == "judge"  # its own ruling, on the shared openings
+    assert results["council_no_debate"].debate is None and results["council"].debate.challenges == 4
+    assert len(shared) == 5
+
+
+def test_no_debate_arm_runs_on_its_own_when_the_council_is_not_being_run(tmp_path):
+    llm = ScriptedLLM()
+    run_eval(EvalStore(tmp_path), [SCENARIO], ["council_no_debate"], llm)
+    assert [c.node for c in llm.calls].count("opening_statement") == 4 and len(llm.calls) == 6
 
 
 def test_grading_is_blind_and_scores_against_the_reference():

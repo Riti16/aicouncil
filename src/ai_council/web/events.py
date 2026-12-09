@@ -79,6 +79,7 @@ def replay_events(result: CouncilResult, name: str) -> Iterator[tuple[float, dic
         "context": result.context,
         "replay": name,
         "models": sorted({c.model for c in result.calls}),
+        "rounds": max((a.round for a in result.assessments), default=0),
     }
     yield 0.8, {"type": "frame", "frame": jsonable(result.frame)}
     yield 0.8, {"type": "research", "evidence": jsonable(result.evidence), "note": result.research_note}

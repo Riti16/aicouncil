@@ -78,6 +78,15 @@
       <div id="error-banner" class="banner error" hidden></div>
 
       <div id="session" hidden>
+        <div id="progress" class="progress">
+          <div class="progress-row">
+            <span id="progress-label" class="progress-label"></span>
+            <span id="progress-meta" class="progress-meta muted small"></span>
+          </div>
+          <div id="progress-track" class="progress-track" role="progressbar" aria-label="Session progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div id="progress-fill" class="progress-fill"></div>
+          </div>
+        </div>
         <div class="session-head card">
           <div class="session-question">
             <span class="eyebrow" id="session-kind">Live session</span>

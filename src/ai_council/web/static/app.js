@@ -17,7 +17,11 @@ let stream = null;
 let state = fresh();
 
 function fresh() {
-  return { question: "", replay: null, rounds: null, frame: null, evidence: [], facts: [], numbers: null, researchNote: null, positions: {}, challenges: [], responses: {}, verdict: null, done: null, status: {}, step: null, finished: false };
+  return {
+    question: "", replay: null, rounds: null, frame: null, evidence: [], facts: [], numbers: null, researchNote: null, positions: {}, challenges: [], responses: {}, verdict: null, done: null, status: {}, step: null, finished: false,
+    // progress: research finished, challengers heard per round, last closed round, round being revised, timing
+    researched: false, crossed: {}, closed: -1, revising: 0, startedAt: null, endedAt: null, failed: false,
+  };
 }
 
 const memberIndex = (id) => Math.max(0, members.findIndex((m) => m.id === id));
@@ -37,6 +41,11 @@ const ownerOfClaim = (cid) => members.find((m) => cid?.startsWith(m.prefix + "-"
     try { localStorage.setItem("ai-council-theme", next); } catch { /* storage unavailable */ }
   });
 })();
+
+// The progress bar sticks just below the top bar, whatever height the top bar wraps to.
+const setTopbarHeight = () => document.documentElement.style.setProperty("--topbar-h", `${$(".topbar").offsetHeight}px`);
+setTopbarHeight();
+addEventListener("resize", setTopbarHeight);
 
 // ---------------------------------------------------------------- tabs
 document.querySelectorAll(".tab").forEach((tab) =>
@@ -173,7 +182,7 @@ function listen(url) {
   stream = new EventSource(url);
   stream.onmessage = (msg) => handle(JSON.parse(msg.data));
   stream.onerror = () => {
-    if (!state.finished) showError("Lost the connection to the server.");
+    if (!state.finished) { showError("Lost the connection to the server."); stopProgress(true); }
     stream.close();
     busy(false);
   };
@@ -219,6 +228,9 @@ function handle(ev) {
       state.question = ev.question;
       state.replay = ev.replay ?? null;
       state.rounds = ev.rounds ?? null;
+      state.startedAt = Date.now();
+      clearInterval(ticker);
+      ticker = setInterval(renderProgress, 1000);
       members.forEach((m) => (state.status[m.id] = { text: "Waiting for the question to be framed", thinking: false }));
       $("#session").hidden = false;
       $("#session-kind").textContent = state.replay ? `Replay · ${(ev.models || []).join(", ")}` : `Live session · ${(ev.models || []).join(", ")}`;
@@ -241,6 +253,7 @@ function handle(ev) {
     case "research":
       state.evidence = ev.evidence;
       state.researchNote = ev.note;
+      state.researched = true;
       renderEvidence();
       setStep("opening", "Members are writing their opening statements independently…");
       members.forEach((m) => (state.status[m.id] = { text: "Writing opening statement", thinking: true }));
@@ -263,7 +276,8 @@ function handle(ev) {
       break;
     }
     case "round_closed":
-      if (ev.round === 0 && state.rounds !== 0) {
+      state.closed = ev.round;
+      if (ev.round < (state.rounds ?? 1)) {
         setStep("cross", "Members are cross-examining each other's claims…");
         members.forEach((m) => (state.status[m.id] = { text: "Cross-examining", thinking: true }));
         renderChamber();
@@ -273,6 +287,7 @@ function handle(ev) {
       break;
     case "challenges":
       state.challenges.push(...ev.challenges);
+      (state.crossed[state.closed + 1] ||= new Set()).add(ev.challenger ?? `unnamed-${state.challenges.length}`);
       if (state.step !== "cross") setStep("cross", "Members are cross-examining each other's claims…");
       if (ev.challenger) {
         const n = ev.challenges.length;
@@ -283,6 +298,7 @@ function handle(ev) {
       break;
     case "responses":
       ev.responses.forEach((r) => (state.responses[r.challenge_id] = r));
+      state.revising = state.closed + 1;
       setStep("revise", "Members are answering the challenges against them…");
       state.status[ev.responder] = { text: "Answered challenges", thinking: true };
       renderMember(ev.responder);
@@ -295,7 +311,7 @@ function handle(ev) {
       break;
     case "done":
       state.done = ev;
-      state.finished = true;
+      stopProgress(false);
       finishSteps();
       renderStats();
       renderDebate();
@@ -306,7 +322,7 @@ function handle(ev) {
       loadStatus();
       break;
     case "error":
-      state.finished = true;
+      stopProgress(true);
       showError(ev.message);
       $("#activity").textContent = "The session stopped.";
       stream?.close();
@@ -317,6 +333,68 @@ function handle(ev) {
       $("#activity").textContent = ev.message;
       break;
   }
+  renderProgress();
+}
+
+// ---------------------------------------------------------------- progress bar
+// One step is one model request: framing, research, each opening statement, each
+// cross-examination, each revision, and the ruling. Debate steps drop out of the
+// total when the debate is off or ends early.
+let ticker = null;
+const clock = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+
+function stopProgress(failed) {
+  state.finished = true;
+  state.failed = failed;
+  state.endedAt = Date.now();
+  clearInterval(ticker);
+  renderProgress();
+}
+
+function progress() {
+  const n = members.length || 1;
+  const judging = state.step === "judge" || !!state.verdict;
+  const count = (round) => members.filter((m) => state.positions[m.id]?.[round]).length;
+  const opened = state.closed >= 0 ? n : count(0);
+  let done = (state.frame ? 1 : 0) + (state.researched ? 1 : 0) + opened + (state.verdict ? 1 : 0);
+  let total = 3 + n;
+  let label = !state.frame ? "Framing the decision"
+    : !state.researched ? "Gathering evidence"
+    : state.closed < 0 ? `Opening statements · ${opened} of ${n} given`
+    : state.verdict ? "The Judge has ruled"
+    : "The Judge is weighing the arguments and evidence";
+  for (let r = 1; r <= (state.rounds ?? 1); r++) {
+    if (judging && r > state.closed) break; // the debate stopped before this round
+    const revised = state.closed >= r ? n : count(r);
+    const crossed = revised || state.revising >= r ? n : Math.min(n, state.crossed[r]?.size ?? 0);
+    done += crossed + revised;
+    total += 2 * n;
+    if (!judging && state.closed === r - 1) {
+      label = state.revising >= r || crossed === n ? `Answering challenges · ${revised} of ${n} done` : `Cross-examination · ${crossed} of ${n} done`;
+    }
+  }
+  if (state.failed) label = "Session stopped";
+  else if (state.finished) label = state.replay ? "Replay finished" : "Finished";
+  return { done: Math.min(done, total), total, label };
+}
+
+function renderProgress() {
+  const box = $("#progress");
+  if (!state.startedAt) return;
+  const { done, total, label } = progress();
+  const share = state.finished && !state.failed ? 100 : Math.round((done / total) * 100);
+  const elapsed = clock((state.endedAt ?? Date.now()) - state.startedAt);
+  box.classList.toggle("running", !state.finished);
+  box.classList.toggle("ended", state.finished);
+  box.classList.toggle("failed", state.failed);
+  $("#progress-label").textContent = label;
+  $("#progress-meta").textContent = state.finished && !state.failed
+    ? `${total} steps in ${elapsed}`
+    : `${done} of ${total} steps · ${elapsed}`;
+  $("#progress-fill").style.width = `${share}%`;
+  const track = $("#progress-track");
+  track.setAttribute("aria-valuenow", String(share));
+  track.setAttribute("aria-valuetext", `${label}, ${done} of ${total} steps`);
 }
 
 function setStep(step, activity) {

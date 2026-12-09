@@ -17,7 +17,7 @@ let stream = null;
 let state = fresh();
 
 function fresh() {
-  return { question: "", replay: null, rounds: null, frame: null, evidence: [], researchNote: null, positions: {}, challenges: [], responses: {}, verdict: null, done: null, status: {}, step: null, finished: false };
+  return { question: "", replay: null, rounds: null, frame: null, evidence: [], facts: [], numbers: null, researchNote: null, positions: {}, challenges: [], responses: {}, verdict: null, done: null, status: {}, step: null, finished: false };
 }
 
 const memberIndex = (id) => Math.max(0, members.findIndex((m) => m.id === id));
@@ -226,6 +226,7 @@ function handle(ev) {
       $("#frame-statement").textContent = "";
       $("#frame-details").hidden = true;
       $("#verdict").hidden = true;
+      $("#numbers").hidden = true;
       $("#session-stats").innerHTML = "";
       setStep("frame", "Framing the decision…");
       renderAll();
@@ -244,6 +245,12 @@ function handle(ev) {
       setStep("opening", "Members are writing their opening statements independently…");
       members.forEach((m) => (state.status[m.id] = { text: "Writing opening statement", thinking: true }));
       renderChamber();
+      break;
+    case "numbers":
+      state.numbers = ev.numbers;
+      for (const f of ev.facts || []) if (!state.facts.some((x) => x.id === f.id)) state.facts.push(f);
+      renderNumbers();
+      renderEvidence();
       break;
     case "position": {
       const a = ev.assessment;
@@ -347,10 +354,13 @@ function renderFrame() {
 }
 
 function renderEvidence() {
-  $("#evidence-count").textContent = state.evidence.length ? `${state.evidence.length} items from web search` : "none";
-  $("#evidence-body").innerHTML = state.evidence.length
-    ? `<ul class="evidence-list">${state.evidence.map((e) => `<li><span class="cid">${esc(e.id)}</span> ${esc(e.statement)} ${e.sources.map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title)}</a>`).join(", ")}</li>`).join("")}</ul>`
-    : `<p class="muted small">${esc(state.researchNote || "No web research for this session.")}</p>`;
+  const web = state.evidence, computed = state.facts;
+  const parts = [web.length ? `${web.length} from web search` : "", computed.length ? `${computed.length} computed` : ""].filter(Boolean);
+  $("#evidence-count").textContent = parts.join(", ") || "none";
+  const item = (e) => `<li><span class="cid">${esc(e.id)}</span> ${e.computed ? `<span class="tag">computed</span> ` : ""}${esc(e.statement)} ${e.computed ? "" : e.sources.map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title)}</a>`).join(", ")}</li>`;
+  $("#evidence-body").innerHTML =
+    (web.length ? "" : `<p class="muted small">${esc(state.researchNote || "No web research for this session.")}</p>`) +
+    (web.length || computed.length ? `<ul class="evidence-list">${[...web, ...computed].map(item).join("")}</ul>` : "");
 }
 
 function latest(id) {
@@ -489,27 +499,132 @@ function renderExchange(c) {
       <div class="argument clamp" title="Click to expand">${esc(c.argument)}</div>${reply}</div>`;
 }
 
+// ---- claim, challenge and evidence ids, shown as hover markers instead of raw text
+const ID = "(?:CH\\d+-[A-Z]{2,4}-\\d+|[A-Z]{2,4}-\\d+|[EN]-\\d+)";
+const ID_GROUP_SRC = `\\s?\\(\\s*${ID}(?:\\s*(?:,|;|/|–|—|-|and|to)\\s*${ID})*\\s*\\)`;
+const ID_ONE = new RegExp(`\\b${ID}\\b`, "g");
+// One pass: a parenthesised list of ids, or else a single id (the list is tried first).
+const ID_ANY = new RegExp(`(${ID_GROUP_SRC})|\\b${ID}\\b`, "g");
+
+function describeRef(id) {
+  if (id.startsWith("CH")) {
+    const c = state.challenges.find((x) => x.id === id);
+    return c ? `${memberName(c.challenger)} challenged ${memberName(ownerOfClaim(c.target_claim_id) ?? c.target_agent)}: ${c.argument}` : id;
+  }
+  if (/^E-\d+$/.test(id)) return state.evidence.find((e) => e.id === id)?.statement ?? id;
+  if (/^N-\d+$/.test(id)) return state.facts.find((e) => e.id === id)?.statement ?? id;
+  const owner = ownerOfClaim(id);
+  const claim = owner && findClaim(owner, id);
+  return claim ? `${memberName(owner)}: ${claim.statement}` : id;
+}
+
+const shorten = (s, n = 220) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
+
+// Escape model text, then turn id lists like "(OPT-2, CH1-SKE-1)" into one small ⓘ marker
+// and any remaining single ids into quiet chips; hovering either shows what they refer to.
+function humanize(text) {
+  return esc(text ?? "").replace(ID_ANY, (match, group) => {
+    if (group) {
+      const ids = [...new Set(group.match(ID_ONE) || [])];
+      const tip = ids.map((id) => `${id} · ${shorten(describeRef(id), 160)}`).join("\n");
+      return `<span class="refs" data-tip="${esc(tip)}" aria-label="sources">ⓘ</span>`;
+    }
+    return `<span class="ref" data-tip="${esc(shorten(describeRef(match)))}">${match}</span>`;
+  });
+}
+
+function firstSentences(text, n) {
+  const parts = (text || "").match(/[^.!?]+[.!?]+["”’)]?(\s|$)/g) || [text || ""];
+  return parts.slice(0, n).join("").trim();
+}
+
+const RULING_LABEL = { decisive: "Decisive", accepted: "Accepted", discounted: "Discounted", rejected: "Rejected" };
+const STRENGTH_LABEL = { strong: "Strong", moderate: "Moderate", weak: "Weak" };
+const fold = (title, hint, body) => body
+  ? `<details class="fold"><summary><span class="fold-title">${esc(title)}</span><span class="fold-hint">${esc(hint)}</span></summary><div class="fold-body">${body}</div></details>`
+  : "";
+// Models sometimes number or bullet their own list items ("1. …", ". …", "- …"); the list does that.
+const cleanItem = (s) => String(s ?? "").replace(/^\s*(?:\(?\d+[.)]|[.\-•*–])\s*/, "");
+const listOf = (items, ordered = false) => items?.length
+  ? `<${ordered ? "ol" : "ul"} class="plain-list">${items.map((i) => `<li>${humanize(cleanItem(i))}</li>`).join("")}</${ordered ? "ol" : "ul"}>` : "";
+const who = (id) => `<span class="who" style="--member:${memberColor(id)}"><span class="dot"></span>${esc(memberName(id).replace(/^The /, ""))}</span>`;
+
 function renderVerdict() {
   const v = state.verdict;
-  const list = (title, items) => items?.length ? `<div><h3>${esc(title)}</h3><ul>${items.map((i) => `<li>${esc(i)}</li>`).join("")}</ul></div>` : "";
-  const risks = v.key_risks?.length
-    ? `<div><h3>Key risks</h3><ul>${v.key_risks.map((r) => `<li><span class="sev ${esc(r.severity)}">${esc(r.severity)}</span> ${esc(r.risk)} <span class="muted">— ${esc(r.mitigation)}</span></li>`).join("")}</ul></div>` : "";
-  const evals = (v.argument_evaluations || []).map((e) => `<div class="eval-card" style="--member:${memberColor(e.agent_id)}">
-      <b>${esc(memberName(e.agent_id))}</b> <span class="muted">· ${esc(e.strength)} argument</span>
-      <p class="small"><b>Best:</b> ${esc(e.best_point)}</p><p class="small muted"><b>Weakest:</b> ${esc(e.weakest_point)}</p></div>`).join("");
-  const rulings = (v.claim_rulings || []).map((r) => `<span class="ruling ${esc(r.ruling)}" data-tip="${esc(r.reason)}"><b>${esc(r.claim_id)}</b> ${esc(r.ruling)}</span>`).join("");
+  const summary = v.plain_summary || firstSentences(v.rationale, 2);
+  const confidence = `${Math.round(v.confidence * 100)}% confident`;
+
+  const risks = v.key_risks || [];
+  const riskRows = (rs) => rs.map((r) => `<tr><td>${humanize(r.risk)}</td><td><span class="sev ${esc(r.severity)}">${esc(r.severity)}</span></td><td>${humanize(r.mitigation)}</td></tr>`).join("");
+  const riskTable = (rs) => rs.length ? `<div class="table-wrap"><table class="vtable"><thead><tr><th>Risk</th><th>Severity</th><th>How to reduce it</th></tr></thead><tbody>${riskRows(rs)}</tbody></table></div>` : "";
+
+  const weighed = (v.argument_evaluations || []).length
+    ? `<div class="table-wrap"><table class="vtable"><thead><tr><th>Member</th><th>Argument</th><th>Strongest point</th><th>Weakest point</th></tr></thead><tbody>${
+        v.argument_evaluations.map((e) => `<tr><td>${who(e.agent_id)}</td><td><span class="pill ${esc(e.strength)}">${esc(STRENGTH_LABEL[e.strength] ?? e.strength)}</span></td><td>${humanize(e.best_point)}</td><td>${humanize(e.weakest_point)}</td></tr>`).join("")
+      }</tbody></table></div>` : "";
+
+  const changed = state.challenges.length ? debateChangeTable() + (v.debate_summary ? `<p class="judge-note"><b>The Judge's view:</b> ${humanize(v.debate_summary)}</p>` : "") : "";
+
+  const rulings = (v.claim_rulings || []).length
+    ? `<div class="table-wrap"><table class="vtable"><thead><tr><th>Claim</th><th>From</th><th>Ruling</th><th>Why</th></tr></thead><tbody>${
+        v.claim_rulings.map((r) => {
+          const owner = ownerOfClaim(r.claim_id);
+          const claim = owner && findClaim(owner, r.claim_id);
+          const text = claim ? claim.statement : r.claim_id;
+          return `<tr><td data-tip="${esc(text)}">${esc(shorten(text, 140))}</td><td>${owner ? who(owner) : ""}</td><td><span class="pill ${esc(r.ruling)}">${esc(RULING_LABEL[r.ruling] ?? r.ruling)}</span></td><td>${humanize(r.reason)}</td></tr>`;
+        }).join("")
+      }</tbody></table></div>` : "";
+
+  const more = [
+    ["The verdict would change if", v.verdict_would_change_if],
+    ["Unresolved disagreements", v.unresolved_disagreements],
+    ["Trade-offs", v.trade_offs],
+    ["Uncertainties", v.uncertainties],
+  ].filter(([, items]) => items?.length).map(([title, items]) => `<h4>${esc(title)}</h4>${listOf(items)}`).join("")
+    + (risks.length > 3 ? `<h4>All risks</h4>${riskTable(risks)}` : "");
+
   const el = $("#verdict");
   el.innerHTML = `
     <div class="verdict-head"><span class="eyebrow">The Judge rules</span>
       <span class="verdict-label ${esc(v.label)}">${esc(VERDICT_LABEL[v.label] ?? v.label)}</span>
-      <span class="muted">confidence ${v.confidence.toFixed(2)}</span></div>
-    <h2>${esc(v.recommendation)}</h2>
-    <p>${esc(v.rationale)}</p>
-    ${v.debate_summary ? `<p class="small"><b>What the debate changed:</b> ${esc(v.debate_summary)}</p>` : ""}
-    ${evals ? `<div><h3 class="eyebrow">How each argument was weighed</h3><div class="evals">${evals}</div></div>` : ""}
-    ${rulings ? `<div><h3 class="eyebrow">Claim rulings <span class="muted small">(hover for the reason)</span></h3><div class="rulings">${rulings}</div></div>` : ""}
-    <div class="verdict-grid">${risks}${list("Next steps", v.next_steps)}${list("The verdict would change if", v.verdict_would_change_if)}${list("Unresolved disagreements", v.unresolved_disagreements)}${list("Trade-offs", v.trade_offs)}${list("Uncertainties", v.uncertainties)}</div>`;
+      <span class="muted">${esc(confidence)}</span></div>
+    <h2>${humanize(v.recommendation)}</h2>
+    <p class="verdict-summary">${humanize(summary)}</p>
+    <div class="verdict-columns">
+      ${v.next_steps?.length ? `<section><h3>Next steps</h3>${listOf(v.next_steps.slice(0, 5), true)}</section>` : ""}
+      ${risks.length ? `<section><h3>Main risks</h3>${riskTable(risks.slice(0, 3))}</section>` : ""}
+    </div>
+    <div class="folds">
+      ${fold("Why the Judge decided this", "the full reasoning", `<p>${humanize(v.rationale)}</p>`)}
+      ${fold("How each member's argument was weighed", "strongest and weakest points", weighed)}
+      ${fold("What the debate changed", "stances, concessions, withdrawn claims", changed)}
+      ${fold("Rulings on individual claims", `${(v.claim_rulings || []).length} claims`, rulings)}
+      ${fold("More details", "what would change the verdict, trade-offs, uncertainties", more)}
+    </div>
+    <p class="small muted">Hover <span class="refs">ⓘ</span> or a grey tag like <span class="ref">OPT-2</span> to see the claim it refers to.</p>`;
   el.hidden = false;
+}
+
+// Per-member summary of the debate, from the record rather than the Judge's prose.
+function debateChangeTable() {
+  const rows = members.map((m) => {
+    const opening = state.positions[m.id]?.[0];
+    const now = latest(m.id);
+    if (!opening || !now) return "";
+    const against = state.challenges.filter((c) => (ownerOfClaim(c.target_claim_id) ?? c.target_agent) === m.id);
+    const replies = against.map((c) => state.responses[c.id]?.response);
+    const count = (kind) => replies.filter((r) => r === kind).length;
+    const stance = opening.stance === now.stance
+      ? `${STANCE_LABEL[now.stance]} <span class="muted">(unchanged)</span>`
+      : `${STANCE_LABEL[opening.stance]} → <b>${STANCE_LABEL[now.stance]}</b>`;
+    const withdrawn = (now.withdrawn_claim_ids || []).map((id) => findClaim(m.id, id)?.statement || id);
+    const replied = against.length
+      ? [count("concede") && `${count("concede")} conceded`, count("partially_concede") && `${count("partially_concede")} partly conceded`, count("rebut") && `${count("rebut")} rebutted`].filter(Boolean).join(", ") || "no reply"
+      : "not challenged";
+    return `<tr><td>${who(m.id)}</td><td>${stance}</td><td>${opening.confidence.toFixed(2)} → ${now.confidence.toFixed(2)}</td><td>${against.length ? `${against.length}: ${esc(replied)}` : esc(replied)}</td>
+      <td>${withdrawn.length ? `<span data-tip="${esc(withdrawn.join("\n"))}">${withdrawn.length}</span>` : "0"}</td></tr>`;
+  }).join("");
+  return `<div class="table-wrap"><table class="vtable"><thead><tr><th>Member</th><th>Stance</th><th>Confidence</th><th>Challenges received</th><th>Claims withdrawn</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
 function renderStats() {
@@ -612,6 +727,173 @@ function hbar(title, sub, rows, max, fmt) {
   }).join("");
   return `<h3>${esc(title)}</h3><p class="sub">${esc(sub)}</p><div class="hbars" role="img" aria-label="${esc(title)}">${bars}</div>`;
 }
+
+
+// ---------------------------------------------------------------- the numbers (statistical tools)
+// Short, readable numbers, matching the server's wording: 1.25M, 48.3k, 950, 3.2, 0.031.
+function fmtNum(x, unit = "") {
+  if (x == null || !isFinite(x)) return "n/a";
+  const a = Math.abs(x);
+  let s;
+  if (a >= 1e9) s = `${(x / 1e9).toFixed(2)}B`;
+  else if (a >= 1e6) s = `${(x / 1e6).toFixed(2)}M`;
+  else if (a >= 1e4) s = `${(x / 1e3).toFixed(1)}k`;
+  else if (a >= 100) s = Math.round(x).toLocaleString("en-US");
+  else if (a >= 1 || a === 0) s = String(Number(x.toFixed(2)));
+  else s = String(Number(x.toPrecision(3)));
+  const u = (unit || "").trim();
+  if (!u || ["fraction", "ratio", "share", "proportion", "rate"].includes(u.toLowerCase())) return s;
+  if (u === "USD" || u === "$") return s.startsWith("-") ? `-$${s.slice(1)}` : `$${s}`;
+  return `${s} ${u}`;
+}
+const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+const pct0 = (x) => `${Math.round(x * 100)}%`;
+const unitOf = (m, name) => m.variables.find((v) => v.name === name)?.unit || "";
+
+function renderNumbers() {
+  const n = state.numbers, box = $("#numbers");
+  if (!n) { box.hidden = true; return; }
+  box.hidden = false;
+  const m = n.model;
+  const head = `<div class="numbers-head"><h2 class="card-title">The numbers</h2>
+    <span class="muted small">Worked out by code from the members' own estimates, not by an AI model. The same inputs always give the same results.</span></div>`;
+  if (!m && !n.data_checks.length) {
+    box.innerHTML = head + `<p class="muted small">Nothing to calculate for this question: ${esc(n.note || "no numbers were given")}.</p>`;
+    return;
+  }
+  let html = head;
+  if (m) {
+    const rounds = n.rounds || [];
+    const last = rounds[rounds.length - 1];
+    html += `<p class="model-line"><b>${esc(cap(m.outcome))}</b> <span class="muted">=</span> <code>${esc(m.formula)}</code>
+      <span class="muted small">· it pays off at ${esc(fmtNum(m.threshold, m.unit))} or more</span></p>`;
+    if (!last) {
+      html += `<p class="muted small">Waiting for the members' estimates…</p>`;
+    } else {
+      html += `<div class="numbers-grid">
+          <div>${chanceBlock(rounds, m)}${histogramSvg(last, m)}</div>
+          <div>${memberChances(rounds)}</div>
+        </div>
+        <h3 class="numbers-h">What moves the outcome most</h3>
+        <p class="sub">Each input is moved from the lowest to the highest value any member gave, with the others at their middle values. Long bars are the numbers worth arguing about, or measuring.</p>
+        ${tornadoSvg(last, m)}
+        <div class="folds">${fold("Each member's estimates", "low / likely / high for every input", estimatesTable(m))}</div>`;
+    }
+  }
+  if (n.data_checks.length) {
+    html += `<h3 class="numbers-h">Can the data be trusted?</h3><p class="sub">Numbers you gave that came from a sample, checked with standard statistics.</p>${dataChecksTable(n.data_checks)}`;
+  }
+  box.innerHTML = html;
+}
+
+function chanceBlock(rounds, m) {
+  const last = rounds[rounds.length - 1], first = rounds[0];
+  const now = last.combined.chance_meets_threshold;
+  const was = rounds.length > 1 ? ` <span class="muted small">(${pct0(first.combined.chance_meets_threshold)} before the debate)</span>` : "";
+  return `<div class="chance"><span class="chance-value">${pct0(now)}</span>
+      <span class="chance-label">chance it pays off${was}<br><span class="muted small">share of ${last.combined.scenarios.toLocaleString("en-US")} simulated scenarios where ${esc(m.outcome)} reaches ${esc(fmtNum(m.threshold, m.unit))}</span></span></div>`;
+}
+
+function histogramSvg(r, m) {
+  const { edges, counts } = r.histogram;
+  if (!counts.length) return "";
+  const W = 460, H = 150, padL = 8, padR = 8, top = 10, base = 112;
+  const lo = edges[0], hi = edges[edges.length - 1], span = hi - lo || 1;
+  const x = (v) => padL + ((v - lo) / span) * (W - padL - padR);
+  const maxC = Math.max(...counts) || 1;
+  const bw = (W - padL - padR) / counts.length;
+  let svg = `<svg class="hist" viewBox="0 0 ${W} ${H}" role="img" aria-label="Spread of simulated outcomes">`;
+  counts.forEach((c, i) => {
+    const mid = (edges[i] + edges[i + 1]) / 2, h = (c / maxC) * (base - top);
+    const ok = mid >= m.threshold;
+    svg += `<rect x="${padL + i * bw + 1}" y="${base - h}" width="${Math.max(1, bw - 2)}" height="${h}" rx="2" class="${ok ? "bin-ok" : "bin-bad"}"><title>${esc(fmtNum(edges[i], m.unit))} to ${esc(fmtNum(edges[i + 1], m.unit))}: ${c.toLocaleString("en-US")} scenarios</title></rect>`;
+  });
+  svg += `<line x1="${padL}" x2="${W - padR}" y1="${base}" y2="${base}" class="axis-line"/>`;
+  if (m.threshold >= lo && m.threshold <= hi) {
+    const tx = x(m.threshold);
+    svg += `<line x1="${tx}" x2="${tx}" y1="${top - 4}" y2="${base + 4}" class="threshold"/>`;
+  }
+  const c = r.combined;
+  const tick = (v, label, anchor) => `<text x="${x(Math.min(hi, Math.max(lo, v)))}" y="${base + 16}" text-anchor="${anchor}" class="axis-label">${esc(label)}</text>`;
+  svg += tick(c.p10, fmtNum(c.p10, m.unit), "middle") + tick(c.p50, `median ${fmtNum(c.p50, m.unit)}`, "middle") + tick(c.p90, fmtNum(c.p90, m.unit), "middle");
+  svg += `<text x="${W / 2}" y="${base + 34}" text-anchor="middle" class="axis-note">middle 80% of outcomes: ${esc(fmtNum(c.p10, m.unit))} to ${esc(fmtNum(c.p90, m.unit))} · green: pays off · line: ${esc(fmtNum(m.threshold, m.unit))}</text>`;
+  return svg + "</svg>";
+}
+
+function memberChances(rounds) {
+  const last = rounds[rounds.length - 1], first = rounds[0];
+  const before = Object.fromEntries((rounds.length > 1 ? first.members : []).map((x) => [x.agent_id, x.distribution.chance_meets_threshold]));
+  const rows = last.members.map((x) => {
+    const v = x.distribution.chance_meets_threshold;
+    const was = x.agent_id in before && Math.round(before[x.agent_id] * 100) !== Math.round(v * 100) ? ` <span class="muted">(was ${pct0(before[x.agent_id])})</span>` : "";
+    const own = x.own_variables.length ? `own numbers for ${x.own_variables.join(", ")}` : "used the neutral ranges";
+    return `<div class="hrow" data-tip="${esc(`${memberName(x.agent_id)}: ${own}. Median ${fmtNum(x.distribution.p50, state.numbers.model.unit)}.`)}">
+        <span class="hlabel">${esc(memberName(x.agent_id).replace(/^The /, ""))}</span>
+        <span class="htrack"><span class="hbar" style="width:${v * 100}%;background:${memberColor(x.agent_id)}"></span><span class="hval" style="left:${v * 100}%">${pct0(v)}${was}</span></span>
+      </div>`;
+  }).join("");
+  return `<h3 class="numbers-h">Chance it pays off, by member</h3>
+    <p class="sub">The same simulation run on each member's own estimates. A wide gap means they disagree about the numbers, not just the conclusion.</p>
+    <div class="hbars">${rows}</div>`;
+}
+
+function tornadoSvg(r, m) {
+  const drivers = r.drivers.slice(0, 6);
+  if (!drivers.length) return "";
+  const W = 640, left = 160, right = 130, rowH = 34, top = 8;
+  const H = top + drivers.length * rowH + 10;
+  const vals = drivers.flatMap((d) => [d.outcome_at_low, d.outcome_at_high]).concat([m.threshold]);
+  const lo = Math.min(...vals), hi = Math.max(...vals), span = hi - lo || 1;
+  const x = (v) => left + ((v - lo) / span) * (W - left - right);
+  let svg = `<svg class="tornado" viewBox="0 0 ${W} ${H}" role="img" aria-label="Which inputs move the outcome most">`;
+  drivers.forEach((d, i) => {
+    const y = top + i * rowH, unit = unitOf(m, d.variable);
+    const a = x(Math.min(d.outcome_at_low, d.outcome_at_high)), b = x(Math.max(d.outcome_at_low, d.outcome_at_high));
+    const tipText = `${d.variable} at ${fmtNum(d.low, unit)} gives ${fmtNum(d.outcome_at_low, m.unit)}; at ${fmtNum(d.high, unit)} it gives ${fmtNum(d.outcome_at_high, m.unit)}.`;
+    svg += `<text x="${left - 10}" y="${y + 13}" text-anchor="end" class="t-name">${esc(d.variable)}</text>`;
+    const short = ["USD", "$"].includes(unit) ? unit : "";  // longer units live in the estimates table
+    svg += `<text x="${left - 10}" y="${y + 26}" text-anchor="end" class="axis-label">${esc(fmtNum(d.low, short))} to ${esc(fmtNum(d.high, short))}</text>`;
+    svg += `<rect x="${a}" y="${y + 4}" width="${Math.max(2, b - a)}" height="18" rx="3" class="t-bar"><title>${esc(tipText)}</title></rect>`;
+    const be = d.break_even != null ? `break-even at ${fmtNum(d.break_even, short)}` : "";
+    svg += `<text x="${W - right + 8}" y="${y + 17}" class="axis-label">${esc(be)}</text>`;
+  });
+  const tx = x(m.threshold);
+  svg += `<line x1="${tx}" x2="${tx}" y1="${top - 4}" y2="${H - 6}" class="threshold"/>`;
+  return svg + "</svg>";
+}
+
+function estimatesTable(m) {
+  const triple = (e) => `${fmtNum(e.low)} / ${fmtNum(e.likely)} / ${fmtNum(e.high)}`;
+  const head = `<tr><th>Input</th><th>Neutral range</th>${members.map((x) => `<th>${who(x.id)}</th>`).join("")}</tr>`;
+  const rows = m.variables.map((v) => {
+    const cells = members.map((x) => {
+      const now = latest(x.id)?.estimates?.find((e) => e.variable === v.name);
+      const opening = state.positions[x.id]?.[0]?.estimates?.find((e) => e.variable === v.name);
+      if (!now) return `<td class="muted">neutral</td>`;
+      const changed = opening && triple(opening) !== triple(now) ? `<br><span class="muted small">was ${esc(triple(opening))}</span>` : "";
+      return `<td data-tip="${esc(now.basis)}">${esc(triple(now))}${changed}</td>`;
+    }).join("");
+    return `<tr><td data-tip="${esc(v.description)}"><code>${esc(v.name)}</code><br><span class="muted small">${esc(v.unit)}</span></td><td>${esc(triple(v))}</td>${cells}</tr>`;
+  }).join("");
+  return `<div class="table-wrap"><table class="vtable">${head}${rows}</table></div><p class="small muted">Hover a cell for the member's reasoning. "Neutral" means the member gave no number and the neutral range was used.</p>`;
+}
+
+function dataChecksTable(checks) {
+  const rows = checks.map((c) => {
+    const ab = c.kind === "ab_test";
+    const observed = ab
+      ? `A ${pct1(c.rate_a)} (n=${c.n_a.toLocaleString("en-US")})<br>B ${pct1(c.rate_b)} (n=${c.n_b.toLocaleString("en-US")})`
+      : `${pct1(c.rate_a)} of ${c.n_a.toLocaleString("en-US")}`;
+    const range = ab ? `${signed(c.ci_low)} to ${signed(c.ci_high)} points` : `${pct1(c.ci_low)} to ${pct1(c.ci_high)}`;
+    const says = ab
+      ? `<span class="pill ${c.p_value < 0.05 ? "pill-good" : "pill-warn"}">${c.p_value < 0.05 ? "significant" : "not significant"}</span> p = ${c.p_value.toFixed(3)}${c.n_needed ? `<br><span class="muted small">~${c.n_needed.toLocaleString("en-US")} per group needed to detect this difference</span>` : ""}`
+      : `±${Math.round(((c.ci_high - c.ci_low) / 2) * 100)} points${c.n_needed && (c.ci_high - c.ci_low) / 2 > 0.05 ? `<br><span class="muted small">~${c.n_needed.toLocaleString("en-US")} responses needed for ±5</span>` : ""}`;
+    return `<tr data-tip="${esc(c.summary)}"><td><span class="cid">${esc(c.fact_id)}</span> ${esc(c.label)}</td><td>${observed}</td><td>${range}</td><td>${says}</td></tr>`;
+  }).join("");
+  return `<div class="table-wrap"><table class="vtable"><tr><th>What</th><th>Observed</th><th>95% range${checks.some((c) => c.kind === "ab_test") ? " (B minus A for A/B tests)" : ""}</th><th>What it says</th></tr>${rows}</table></div>`;
+}
+const pct1 = (x) => `${(x * 100).toFixed(x * 100 < 10 ? 1 : 0)}%`;
+const signed = (x) => `${x >= 0 ? "+" : ""}${(x * 100).toFixed(2)}`;
 
 // ---------------------------------------------------------------- boot
 loadStatus().then(() => { renderChamber(); });

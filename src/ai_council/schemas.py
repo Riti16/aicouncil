@@ -15,6 +15,7 @@ so the Judge and the UI can follow exactly what happened to each argument.
 
 from __future__ import annotations
 
+import math
 from enum import Enum
 from typing import Optional
 
@@ -106,6 +107,81 @@ class Finding(BaseModel):
 
 class Evidence(Finding):
     id: str
+    computed: bool = False  # True for N-n items: results the statistical tools computed in code
+
+
+# --------------------------------------------------------------------------- #
+# Numbers: inputs for the statistical tools (see ``ai_council.tools``)
+# --------------------------------------------------------------------------- #
+
+
+class Variable(BaseModel):
+    """One uncertain input of the decision model, as a three-point range."""
+
+    name: str = Field(description="Short snake_case name used in the formula, e.g. monthly_signups.")
+    description: str = Field(description="What it measures, in plain words.")
+    unit: str = Field(description="Unit, e.g. USD, users per month, or fraction (write 4% as 0.04).")
+    low: float = Field(description="Pessimistic but plausible value.")
+    likely: float = Field(description="Most likely value.")
+    high: float = Field(description="Optimistic but plausible value.")
+
+
+class DecisionModel(BaseModel):
+    """A small formula that turns the decision's uncertain inputs into one outcome.
+
+    The model writes it; code checks it and runs it. It is what lets the council's numeric
+    assumptions be simulated instead of only argued about."""
+
+    applicable: bool = Field(
+        description=(
+            "True only if the decision turns on quantities that can be estimated and combined into one "
+            "outcome (money, time, users, error rate). False for matters of taste, values or ethics."
+        )
+    )
+    outcome: str = Field(description="What the formula computes, e.g. 'first-year profit'. Empty if not applicable.")
+    unit: str = Field(description="Unit of the outcome, e.g. USD. Empty if not applicable.")
+    formula: str = Field(
+        description=(
+            "Arithmetic over the variable names only: + - * / ** ( ), numbers, and min, max, abs. "
+            "E.g. 'signups * 12 * price - build_cost'. Empty if not applicable."
+        )
+    )
+    threshold: float = Field(
+        description="The outcome value at or above which the option pays off; usually 0 (break-even)."
+    )
+    variables: list[Variable] = Field(
+        description="Two to six inputs that drive the outcome, with neutral ranges. Empty if not applicable."
+    )
+
+    @classmethod
+    def none(cls) -> "DecisionModel":
+        return cls(applicable=False, outcome="", unit="", formula="", threshold=0.0, variables=[])
+
+
+class DataKind(str, Enum):
+    PROPORTION = "proportion"  # one observed rate, e.g. a survey result
+    AB_TEST = "ab_test"  # two observed rates, control (A) and variant (B)
+
+
+class DataPoint(BaseModel):
+    """A sample-based number the user supplied, to be checked for how much it can be trusted."""
+
+    label: str = Field(description="What was measured, e.g. 'survey: would pay' or 'checkout A/B test'.")
+    kind: DataKind
+    rate_a: float = Field(description="Observed rate as a fraction (5% = 0.05). For an A/B test, the control (A).")
+    n_a: int = Field(description="Number of people or trials behind rate_a.")
+    rate_b: float = Field(description="A/B test only: the variant's (B) rate as a fraction. 0 otherwise.")
+    n_b: int = Field(description="A/B test only: number of people or trials behind rate_b. 0 otherwise.")
+
+
+class EstimateOutput(BaseModel):
+    """A council member's own range for one variable of the decision model."""
+
+    variable: str = Field(description="A variable name from the decision model, exactly as written.")
+    low: float
+    likely: float
+    high: float
+    basis: str = Field(description="Why these numbers, citing evidence ids where you can.")
 
 
 # --------------------------------------------------------------------------- #
@@ -125,6 +201,23 @@ class ProblemFrame(BaseModel):
     )
     information_gaps: list[str] = Field(description="Facts not provided that a careful decision-maker would want.")
     success_criteria: list[str] = Field(description="How a good outcome should be judged.")
+    decision_model: DecisionModel = Field(default_factory=DecisionModel.none)
+    data_points: list[DataPoint] = Field(default_factory=list)
+
+
+_DATA_POINTS_HELP = (
+    "Sample-based numbers the user actually gave (survey results, conversion rates, A/B test results) "
+    "with their sample sizes. Empty if none. Never invent data."
+)
+
+
+class FrameOutput(ProblemFrame):
+    """What the framer fills in: the frame, plus the decision model and the user's data points."""
+
+    decision_model: DecisionModel = Field(
+        description="A small quantitative model of the decision, if it has one. Set applicable to false if not."
+    )
+    data_points: list[DataPoint] = Field(description=_DATA_POINTS_HELP)
 
 
 # --------------------------------------------------------------------------- #
@@ -162,6 +255,12 @@ class AssessmentOutput(BaseModel):
     )
     open_questions: list[str] = Field(description="Questions you could not answer and that matter.")
     recommendation: str = Field(description="Your concrete recommendation from your perspective.")
+    estimates: list[EstimateOutput] = Field(
+        description=(
+            "Your own low/likely/high for the decision-model variables you have a view on. "
+            "Empty if there is no decision model."
+        )
+    )
 
 
 class Claim(ClaimOutput):
@@ -202,6 +301,8 @@ class AgentAssessment(BaseModel):
     would_change_my_mind: list[str]
     open_questions: list[str]
     recommendation: str
+    estimates: list[EstimateOutput] = Field(default_factory=list)
+    revised_estimates: list[str] = Field(default_factory=list)  # variables re-estimated this round
     withdrawn_claim_ids: list[str] = Field(default_factory=list)
     revision_note: Optional[str] = None
     persuaded_by: list[str] = Field(default_factory=list)
@@ -217,14 +318,16 @@ class AgentAssessment(BaseModel):
         round: int,
         evidence_ids: Optional[set[str]] = None,
         user_context_given: bool = True,
+        variables: Optional[set[str]] = None,
     ) -> "AgentAssessment":
         claims = [
             _make_claim(c, f"{claim_prefix}-{i}", evidence_ids, introduced_round=round, user_context_given=user_context_given)
             for i, c in enumerate(out.claims[:MAX_CLAIMS], start=1)
         ]
-        data = out.model_dump(exclude={"claims"})
+        data = out.model_dump(exclude={"claims", "estimates"})
         data["confidence"] = _clamp01(data["confidence"])
-        return cls(agent_id=agent_id, round=round, claims=claims, **data)
+        estimates = _clean_estimates(out.estimates, variables)
+        return cls(agent_id=agent_id, round=round, claims=claims, estimates=estimates, **data)
 
     def revise(
         self,
@@ -235,6 +338,7 @@ class AgentAssessment(BaseModel):
         challenge_ids: set[str],
         evidence_ids: Optional[set[str]] = None,
         user_context_given: bool = True,
+        variables: Optional[set[str]] = None,
     ) -> "AgentAssessment":
         """Apply a member's revision: withdraw, amend and add claims, keeping stable ids."""
         current = {c.id: c for c in self.claims}
@@ -261,6 +365,13 @@ class AgentAssessment(BaseModel):
             claims[cid] = _make_claim(new, cid, evidence_ids, introduced_round=round, user_context_given=user_context_given)
 
         persuaded_by = [cid for cid in dict.fromkeys(rev.persuaded_by) if cid in challenge_ids]
+        estimates = {e.variable: e for e in self.estimates}
+        revised: list[str] = []
+        for e in _clean_estimates(rev.revised_estimates, variables):
+            old = estimates.get(e.variable)
+            if old is None or (old.low, old.likely, old.high) != (e.low, e.likely, e.high):
+                revised.append(e.variable)
+            estimates[e.variable] = e
         return AgentAssessment(
             agent_id=self.agent_id,
             round=round,
@@ -273,6 +384,8 @@ class AgentAssessment(BaseModel):
             would_change_my_mind=rev.would_change_my_mind,
             open_questions=rev.open_questions,
             recommendation=rev.recommendation,
+            estimates=list(estimates.values()),
+            revised_estimates=revised,
             withdrawn_claim_ids=[*self.withdrawn_claim_ids, *withdrawn],
             revision_note=rev.revision_note,
             persuaded_by=persuaded_by,
@@ -282,7 +395,13 @@ class AgentAssessment(BaseModel):
     def carried_forward(self, round: int) -> "AgentAssessment":
         """Same position in the next round, for a member nobody challenged."""
         return self.model_copy(
-            update={"round": round, "revision_note": "No challenges received; position unchanged.", "persuaded_by": [], "unexplained_shift": False}
+            update={
+                "round": round,
+                "revision_note": "No challenges received; position unchanged.",
+                "persuaded_by": [],
+                "unexplained_shift": False,
+                "revised_estimates": [],
+            }
         )
 
 
@@ -350,6 +469,12 @@ class RevisionOutput(BaseModel):
     persuaded_by: list[str] = Field(
         description="Ids of the challenges that changed your stance or claims. Empty if none did."
     )
+    revised_estimates: list[EstimateOutput] = Field(
+        description=(
+            "Decision-model estimates you change because of the debate, with the reason in basis. "
+            "Only the ones you change; often empty."
+        )
+    )
 
 
 # --------------------------------------------------------------------------- #
@@ -381,6 +506,12 @@ class Verdict(BaseModel):
 
     label: VerdictLabel
     recommendation: str = Field(description="The final recommendation in one or two sentences.")
+    plain_summary: str = Field(
+        description=(
+            "Two or three short sentences for someone who has not read the debate: what to do and why. "
+            "Plain words, no claim, challenge or evidence ids, no jargon."
+        )
+    )
     rationale: str = Field(description="Why, grounded in the strongest evidence and reasoning, citing claim ids.")
     debate_summary: str = Field(
         description=(
@@ -401,6 +532,82 @@ class Verdict(BaseModel):
     next_steps: list[str] = Field(description="Concrete, cheap actions that would reduce the biggest uncertainties.")
 
 
+# --------------------------------------------------------------------------- #
+# Numbers: results of the statistical tools (computed in code, never by a model)
+# --------------------------------------------------------------------------- #
+
+
+class Distribution(BaseModel):
+    """Summary of simulated outcomes."""
+
+    chance_meets_threshold: float  # share of scenarios where the outcome reaches the threshold
+    p10: float
+    p50: float
+    p90: float
+    mean: float
+    scenarios: int  # scenarios that produced a valid number
+
+
+class MemberSimulation(BaseModel):
+    agent_id: str
+    distribution: Distribution
+    own_variables: list[str]  # variables the member estimated itself; the rest use the neutral range
+
+
+class Driver(BaseModel):
+    """One bar of the sensitivity (tornado) chart."""
+
+    variable: str
+    low: float  # lowest value any member gave
+    high: float  # highest value any member gave
+    outcome_at_low: float  # outcome with this input at ``low`` and every other input at its middle value
+    outcome_at_high: float
+    swing: float
+    break_even: Optional[float] = None  # input value at which the outcome reaches the threshold, if in range
+
+
+class Histogram(BaseModel):
+    edges: list[float]
+    counts: list[int]
+
+
+class SimulationRound(BaseModel):
+    """The simulation after one round (0 = opening statements), from that round's estimates."""
+
+    round: int
+    seed: int
+    scenarios_per_member: int
+    members: list[MemberSimulation]
+    combined: Distribution  # every member's scenarios pooled with equal weight
+    histogram: Histogram
+    drivers: list[Driver]
+    fact_ids: list[str]
+
+
+class DataCheckResult(BaseModel):
+    label: str
+    kind: DataKind
+    rate_a: float
+    n_a: int
+    rate_b: Optional[float] = None
+    n_b: Optional[int] = None
+    ci_low: float  # 95% interval: for the rate, or for B minus A in an A/B test
+    ci_high: float
+    p_value: Optional[float] = None
+    n_needed: Optional[int] = None  # proportion: total for +/-5 points; A/B: per group for 80% power
+    summary: str
+    fact_id: str
+
+
+class NumbersReport(BaseModel):
+    """Everything the statistical tools produced in one run."""
+
+    model: Optional[DecisionModel] = None  # the checked decision model; None when there is none
+    note: Optional[str] = None  # why nothing was simulated
+    data_checks: list[DataCheckResult] = Field(default_factory=list)
+    rounds: list[SimulationRound] = Field(default_factory=list)
+
+
 def _make_claim(
     c: ClaimOutput,
     cid: str,
@@ -418,6 +625,22 @@ def _make_claim(
     if evidence_ids is not None:
         data["evidence_ids"] = [e for e in dict.fromkeys(data["evidence_ids"]) if e in evidence_ids]
     return Claim(id=cid, introduced_round=introduced_round, amended_round=amended_round, **data)
+
+
+def _clean_estimates(estimates: list[EstimateOutput], variables: Optional[set[str]]) -> list[EstimateOutput]:
+    """Keep one estimate per known variable, with its three values in order."""
+    if not variables:
+        return []
+    cleaned: dict[str, EstimateOutput] = {}
+    for e in estimates:
+        if e.variable not in variables or e.variable in cleaned:
+            continue
+        values = [float(v) for v in (e.low, e.likely, e.high)]
+        if not all(math.isfinite(v) for v in values):
+            continue
+        low, likely, high = sorted(values)
+        cleaned[e.variable] = EstimateOutput(variable=e.variable, low=low, likely=likely, high=high, basis=e.basis)
+    return list(cleaned.values())
 
 
 def _claim_number(claim_id: str) -> int:

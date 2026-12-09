@@ -19,7 +19,11 @@ from ai_council.schemas import (
     ClaimOutput,
     ClaimType,
     CrossExaminationOutput,
+    DataPoint,
+    DecisionModel,
+    EstimateOutput,
     Finding,
+    FrameOutput,
     LLMCall,
     ProblemFrame,
     ResponseKind,
@@ -72,7 +76,7 @@ def rebut_everything(agent_id: str, challenge_ids: list[str], targets: list[str]
     return revision(responses=[(cid, ResponseKind.REBUT) for cid in challenge_ids])
 
 
-def revision(*, responses=(), withdrawn=(), persuaded_by=(), stance=Stance.CONDITIONAL, amended=(), new=()):
+def revision(*, responses=(), withdrawn=(), persuaded_by=(), stance=Stance.CONDITIONAL, amended=(), new=(), estimates=()):
     return RevisionOutput(
         responses=[ChallengeResponseOutput(challenge_id=cid, response=kind, reasoning="because") for cid, kind in responses],
         withdrawn_claim_ids=list(withdrawn),
@@ -88,6 +92,7 @@ def revision(*, responses=(), withdrawn=(), persuaded_by=(), stance=Stance.CONDI
         recommendation="revised recommendation",
         revision_note="revised",
         persuaded_by=list(persuaded_by),
+        revised_estimates=list(estimates),
     )
 
 
@@ -119,6 +124,9 @@ class ScriptedLLM:
     revision: Callable[[str, list[str], list[str]], RevisionOutput] = concede_and_withdraw
     roster: list[str] = field(default_factory=lambda: [m.id for m in COUNCIL_MEMBERS])
     outputs: dict = field(default_factory=dict)  # schema name -> callable(prompt) -> output, overrides defaults
+    decision_model: Optional[DecisionModel] = None  # what the framer returns; None = not quantitative
+    data_points: list[DataPoint] = field(default_factory=list)
+    estimates: dict = field(default_factory=dict)  # agent id -> list[EstimateOutput] for its opening
     calls: list[RecordedCall] = field(default_factory=list)
     _lock: threading.Lock = field(default_factory=threading.Lock)
 
@@ -141,8 +149,8 @@ class ScriptedLLM:
             return LLMResult(output=self.outputs[schema.__name__](prompt), call=call)
         if schema.__name__ in EVAL_DEFAULTS:
             return LLMResult(output=EVAL_DEFAULTS[schema.__name__](prompt), call=call)
-        if schema is ProblemFrame:
-            output = ProblemFrame(
+        if schema is FrameOutput:
+            output = FrameOutput(
                 decision_statement="Launch the product: yes or no?",
                 options=["launch", "do not launch"],
                 key_questions=["Is there demand?"],
@@ -150,6 +158,8 @@ class ScriptedLLM:
                 embedded_assumptions=["the product idea is fixed"],
                 information_gaps=["budget"],
                 success_criteria=["profitable within 2 years"],
+                decision_model=self.decision_model or DecisionModel.none(),
+                data_points=self.data_points,
             )
         elif schema is AssessmentOutput:
             output = AssessmentOutput(
@@ -162,6 +172,7 @@ class ScriptedLLM:
                 would_change_my_mind=["w"],
                 open_questions=["q"],
                 recommendation="test cheaply first",
+                estimates=self.estimates.get(agent_id, []),
             )
         elif schema is CrossExaminationOutput:
             output = CrossExaminationOutput(challenges=self.cross_examination(agent_id, self.roster))
@@ -176,6 +187,7 @@ class ScriptedLLM:
                 recommendation="Run a paid pilot first.",
                 rationale="Demand is unproven.",
                 debate_summary="SKE-1 fell.",
+                plain_summary="Test cheaply before launching.",
                 confidence=0.55,
                 argument_evaluations=[
                     ArgumentEvaluation(agent_id="skeptic", strength=ArgumentStrength.STRONG, best_point="b", weakest_point="w")

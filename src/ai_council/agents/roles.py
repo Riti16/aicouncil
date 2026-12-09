@@ -15,6 +15,7 @@ from ..schemas import (
     ChallengeResponse,
     CrossExaminationOutput,
     Evidence,
+    FrameOutput,
     LLMCall,
     ProblemFrame,
     RevisionOutput,
@@ -24,6 +25,12 @@ from .specs import AgentSpec
 
 MAX_EVIDENCE_ITEMS = 15
 MAX_CHALLENGES_PER_MEMBER = 3
+
+
+def model_variables(frame: ProblemFrame) -> set[str]:
+    """Variables members may estimate: none unless the frame carries a usable decision model."""
+    model = frame.decision_model
+    return {v.name for v in model.variables} if model.applicable else set()
 
 
 class Framer:
@@ -37,11 +44,11 @@ class Framer:
         result = self.llm.generate(
             system=prompts.FRAMER_SYSTEM,
             prompt=prompts.framer_prompt(question, context),
-            schema=ProblemFrame,
+            schema=FrameOutput,
             effort=self.effort,
             node=self.node,
         )
-        return result.output, result.call
+        return ProblemFrame.model_validate(result.output.model_dump()), result.call
 
 
 class Researcher:
@@ -107,6 +114,7 @@ class CouncilMember:
             round=0,
             evidence_ids={e.id for e in evidence},
             user_context_given=bool(context and context.strip()),
+            variables=model_variables(frame),
         )
         return assessment, result.call
 
@@ -186,6 +194,7 @@ class CouncilMember:
             challenge_ids=challenge_ids,
             evidence_ids={e.id for e in evidence},
             user_context_given=bool(context and context.strip()),
+            variables=model_variables(frame),
         )
         return revised, list(responses.values()), result.call
 

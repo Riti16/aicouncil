@@ -68,7 +68,9 @@
         <div class="replay-row">
           <span class="muted small">Or replay a past session (uses no quota):</span>
           <select id="saved-select"><option value="">Loading…</option></select>
-          <select id="replay-speed" aria-label="Replay speed"><option value="1">1×</option><option value="3" selected>3×</option><option value="10">10×</option></select>
+          <label class="inline" title="How fast to play back the saved session">Speed
+            <select id="replay-speed"><option value="1">Normal</option><option value="3" selected>3× faster</option><option value="10">10× faster</option></select>
+          </label>
           <button id="replay" class="secondary">Replay</button>
         </div>
       </div>
@@ -106,6 +108,8 @@
 
         <h2 class="section-title">The council</h2>
         <div id="chamber" class="chamber"></div>
+
+        <section id="numbers" class="card numbers" hidden aria-live="polite"></section>
 
         <div class="two-col">
           <section class="card">

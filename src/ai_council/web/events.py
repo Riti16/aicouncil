@@ -4,8 +4,8 @@ The same event shapes come from two sources: a live run (``update_events``, fed 
 ``run_council``'s ``on_update`` callback) and a replay of a saved run (``replay_events``),
 so the frontend has a single code path for both.
 
-Event types: started, frame, research, position, challenges, responses, round_closed,
-verdict, done, error, log.
+Event types: started, frame, research, numbers, position, challenges, responses,
+round_closed, verdict, done, error, log.
 """
 
 from __future__ import annotations
@@ -33,6 +33,8 @@ def update_events(node: str, update: dict) -> list[dict]:
         return [{"type": "frame", "frame": jsonable(update["frame"])}]
     if node == "research":
         return [{"type": "research", "evidence": jsonable(update.get("evidence", [])), "note": update.get("research_note")}]
+    if node in ("check_data", "simulate") and "numbers" in update:
+        return [numbers_event(update["numbers"], update.get("facts", []))]
     if node == "opening_statement":
         return [{"type": "position", "assessment": jsonable(a)} for a in update.get("assessments", [])]
     if node == "cross_examine":
@@ -52,6 +54,11 @@ def update_events(node: str, update: dict) -> list[dict]:
     if node == "judge" and "verdict" in update:
         return [{"type": "verdict", "verdict": jsonable(update["verdict"])}]
     return []
+
+
+def numbers_event(numbers, facts) -> dict:
+    """The statistical tools' report so far, and the computed facts this step added."""
+    return {"type": "numbers", "numbers": jsonable(numbers), "facts": jsonable(facts)}
 
 
 def done_event(result: CouncilResult, saved_as: str | None = None) -> dict:
@@ -75,10 +82,26 @@ def replay_events(result: CouncilResult, name: str) -> Iterator[tuple[float, dic
     }
     yield 0.8, {"type": "frame", "frame": jsonable(result.frame)}
     yield 0.8, {"type": "research", "evidence": jsonable(result.evidence), "note": result.research_note}
+    numbers = result.numbers
+    facts = {f.id: f for f in result.facts}
+    if numbers is not None:
+        early = [facts[c.fact_id] for c in numbers.data_checks if c.fact_id in facts]
+        yield 0.4, numbers_event(numbers.model_copy(update={"rounds": []}), early)
+
+    def simulated(round_no: int):
+        if numbers is None:
+            return
+        done = [r for r in numbers.rounds if r.round <= round_no]
+        current = [r for r in done if r.round == round_no]
+        if current:
+            new = [facts[i] for i in current[0].fact_ids if i in facts]
+            yield 0.6, numbers_event(numbers.model_copy(update={"rounds": done}), new)
+
     rounds = sorted({a.round for a in result.assessments})
     for a in (a for a in result.assessments if a.round == 0):
         yield 1.0, {"type": "position", "assessment": jsonable(a)}
     yield 0.4, {"type": "round_closed", "round": 0}
+    yield from simulated(0)
     for round_no in rounds[1:]:
         challenges = [c for c in result.challenges if c.round == round_no]
         for challenger in dict.fromkeys(c.challenger for c in challenges):
@@ -90,5 +113,6 @@ def replay_events(result: CouncilResult, name: str) -> Iterator[tuple[float, dic
                 yield 1.2, {"type": "responses", "responder": a.agent_id, "responses": jsonable(responses)}
             yield 0.6, {"type": "position", "assessment": jsonable(a)}
         yield 0.4, {"type": "round_closed", "round": round_no}
+        yield from simulated(round_no)
     yield 1.5, {"type": "verdict", "verdict": jsonable(result.verdict)}
     yield 0.3, done_event(result, saved_as=name)

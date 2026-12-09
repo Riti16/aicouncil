@@ -25,7 +25,17 @@ alternatives), and surface the assumptions embedded in how the question was aske
 decision-maker would want but was not given.
 
 Do not take a position on what to decide. Keep each list short and high-signal: three to six \
-items that would actually change the analysis."""
+items that would actually change the analysis.
+
+Two inputs for the council's statistical tools, which are code, not opinion:
+- decision_model: if the decision turns on quantities (money, users, time, error rates), write a \
+small formula for the one outcome that matters, over two to six named inputs, each with a neutral \
+low / likely / high range. Use fractions for rates (4% is 0.04) and keep units consistent (e.g. all \
+per year). The members will give their own ranges and code will simulate the outcome. For matters of \
+taste, values or ethics, set applicable to false and leave the rest empty.
+- data_points: copy any sample-based numbers the user gave (survey results, conversion rates, A/B \
+test results) with their sample sizes, so code can check how far they can be trusted. Never invent \
+data; leave it empty if the user gave none."""
 
 
 def framer_prompt(question: str, context: Optional[str]) -> str:
@@ -89,6 +99,11 @@ confidence to match. Never invent statistics, studies or URLs.
 - The problem frame already lists what information is missing. Do not spend claims restating that \
 something is unknown, describing the evidence ledger, or repeating the frame's assumptions; reason \
 about what is likely true and put the dependency in your conditions.
+- If the frame includes a decision model, give your own low / likely / high for the variables where \
+your perspective gives you a view, and explain the numbers in basis. They are assumptions: code \
+simulates the outcome from everyone's numbers, and the others can challenge them. Computed items in \
+the ledger (N-n) are exact arithmetic on stated numbers: they show what the numbers imply, not that \
+the numbers are right.
 - Claims are for substantive points about the decision. Concessions, conditions and what would \
 change your mind have their own fields; do not put them in claims.
 - Prefer specific, checkable claims over generic ones, and say what would change your mind."""
@@ -115,6 +130,7 @@ def opening_statement_prompt(
         "This is your opening statement. Make three to six claims, strongest first; only the first six "
         "are kept. You are working independently and have not seen the other "
         "members' views. Give your assessment of the decision from your perspective."
+        f"{_estimates_instruction(frame)}"
     )
 
 
@@ -140,6 +156,12 @@ def cross_examination_prompt(
         "Choose challenges that would change the decision if the member cannot answer them. Engage with "
         "what the member actually claimed rather than restating your own case, and do not challenge "
         "claims you agree with just to fill a quota. Use the evidence ledger where it bears on a claim."
+        + (
+            " If a member's estimate looks wrong, challenge the claim that depends on it and use the computed "
+            "facts (N-n), which show which inputs move the outcome most."
+            if frame.decision_model.applicable
+            else ""
+        )
     )
 
 
@@ -168,6 +190,12 @@ def revision_prompt(
         "be narrower or relabelled (keep their ids), and add new claims only if the debate surfaced "
         "something important. If your stance or claims changed because of a challenge, list its id in "
         "persuaded_by."
+        + (
+            " If the debate showed one of your estimates is off, give the corrected range in "
+            "revised_estimates; code will rerun the simulation."
+            if frame.decision_model.applicable
+            else ""
+        )
     )
 
 
@@ -194,13 +222,20 @@ whether they gave way to a weak argument. A position marked "changed stance with
 challenge" moved for no stated reason.
 - Where the arguments still collide, resolve the point on evidence. Where the evidence cannot \
 settle it, record it as unresolved rather than splitting the difference.
+- Computed facts (N-n) come from the council's statistical tools: exact arithmetic on the numbers \
+the members and the user stated. Use them to see what those numbers imply, how much a sample can \
+be trusted, and which input moves the outcome most; but they are only as good as their inputs, so \
+judge the estimates behind them. A large disagreement on the biggest driver is often the real crux, \
+and measuring it is often the best next step.
 - Look for what the whole council missed.
 - Cite claim ids (for example SKE-2), challenge ids (CH1-ECO-1) and evidence ids (E-3).
 - Make the verdict useful to the person deciding: specific conditions, the main risks with \
 mitigations, and the cheapest next steps that would reduce the biggest uncertainties. A clear \
 conditional verdict is more useful than "it depends".
 - Calibrate your confidence. If the decision hinges on facts nobody has verified, say so; \
-insufficient_information is a legitimate verdict."""
+insufficient_information is a legitimate verdict.
+- Write plain_summary for the person deciding, who may not read anything else: two or three \
+short sentences in everyday words, with no ids."""
 
 
 def judge_system_prompt(members: Iterable[AgentSpec]) -> str:
@@ -259,17 +294,44 @@ def render_frame(frame: ProblemFrame) -> str:
         ("Success criteria", frame.success_criteria),
     ]
     body = "\n".join(f"{title}:\n{_bullets(items)}" for title, items in sections)
-    return f"<problem_frame>\n{body}\n</problem_frame>"
+    return f"<problem_frame>\n{body}\n</problem_frame>{render_decision_model(frame)}"
+
+
+def render_decision_model(frame: ProblemFrame) -> str:
+    m = frame.decision_model
+    if not m.applicable or not m.variables:
+        return ""
+    rows = "\n".join(
+        f"- {v.name} ({v.unit}): {v.description}. Neutral range {_num(v.low)} / {_num(v.likely)} / {_num(v.high)}"
+        for v in m.variables
+    )
+    return (
+        f"\n\n<decision_model>\nOutcome: {m.outcome} ({m.unit}) = {m.formula}\n"
+        f"The option pays off when the outcome is at least {_num(m.threshold)}.\n"
+        f"Variables (low / likely / high):\n{rows}\n</decision_model>"
+    )
+
+
+def render_estimates(a: AgentAssessment) -> str:
+    if not a.estimates:
+        return ""
+    lines = "\n".join(
+        f"  - {e.variable}: {_num(e.low)} / {_num(e.likely)} / {_num(e.high)} (basis: {e.basis})" for e in a.estimates
+    )
+    return f"Estimates (low / likely / high):\n{lines}\n"
 
 
 def render_evidence(evidence: list[Evidence], note: Optional[str] = None) -> str:
-    if not evidence:
+    lines = []
+    if not any(not e.computed for e in evidence):
         reason = note or "No web research was run for this decision."
-        return f"<evidence_ledger>\n(empty: {reason})\n</evidence_ledger>"
-    items = "\n".join(
-        f"[{e.id}] {e.statement}\n      sources: " + "; ".join(s.title for s in e.sources) for e in evidence
-    )
-    return f"<evidence_ledger>\n{items}\n</evidence_ledger>"
+        lines.append(f"(no web findings: {reason})")
+    for e in evidence:
+        if e.computed:
+            lines.append(f"[{e.id}] (computed by code) {e.statement}")
+        else:
+            lines.append(f"[{e.id}] {e.statement}\n      sources: " + "; ".join(s.title for s in e.sources))
+    return "<evidence_ledger>\n" + "\n".join(lines) + "\n</evidence_ledger>"
 
 
 def render_claim(c: Claim) -> str:
@@ -298,6 +360,7 @@ def render_assessment(a: AgentAssessment, name: Optional[str] = None) -> str:
         f"Thesis: {a.thesis}\n"
         f"Stance: {a.stance.value} (confidence {a.confidence:.2f})\n"
         f"Claims:\n{claims}\n"
+        f"{render_estimates(a)}"
         f"Risks:\n{_bullets(a.risks)}\n"
         f"Conditions for the recommendation to hold:\n{_bullets(a.conditions)}\n"
         f"Would change my mind:\n{_bullets(a.would_change_my_mind)}\n"
@@ -319,6 +382,7 @@ def render_for_challenge(a: AgentAssessment, name: Optional[str] = None) -> str:
         f"Thesis: {a.thesis}\n"
         f"Stance: {a.stance.value} (confidence {a.confidence:.2f})\n"
         f"Claims:\n{claims}\n"
+        f"{render_estimates(a)}"
         f"Would change my mind:\n{_bullets(a.would_change_my_mind)}\n"
         f"</member>"
     )
@@ -376,6 +440,19 @@ def _withdrawn_claims(assessments: list[AgentAssessment], latest: list[AgentAsse
             if c.id in withdrawn_ids:
                 found[c.id] = c
     return list(found.values())
+
+
+def _estimates_instruction(frame: ProblemFrame) -> str:
+    if frame.decision_model.applicable:
+        return (
+            " Also give your own low / likely / high estimates for the decision-model variables you have a "
+            "view on; the rest keep their neutral ranges."
+        )
+    return " There is no decision model for this question, so leave estimates empty."
+
+
+def _num(x: float) -> str:
+    return f"{x:,.6g}" if abs(x) >= 1000 else f"{x:.6g}"
 
 
 def _question_block(question: str, context: Optional[str]) -> str:

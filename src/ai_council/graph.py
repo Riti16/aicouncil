@@ -1,13 +1,17 @@
 """LangGraph wiring for the council.
 
-    START -> frame_problem -> research -> [Send x N] opening_statement -> close_round
-    close_round --(more debate?)--> [Send x N] cross_examine -> exchange_challenges
-                                    -> [Send x N] respond_and_revise -> close_round
-    close_round --(done)--> judge -> END
+    START -> frame_problem -> research -> check_data -> [Send x N] opening_statement
+          -> close_round -> simulate
+    simulate --(more debate?)--> [Send x N] cross_examine -> exchange_challenges
+                                 -> [Send x N] respond_and_revise -> close_round
+    simulate --(done)--> judge -> END
 
 Members run in parallel via ``Send``; each branch receives only the payload the protocol
 allows it to see (see ``MemberTask``). ``close_round`` and ``exchange_challenges`` are join
 points: LangGraph runs them once, after every parallel branch of the step has finished.
+
+``check_data`` and ``simulate`` are the statistical tools: plain code, no model calls. Their
+results join the evidence ledger as computed facts (N-1, N-2, ...).
 """
 
 from __future__ import annotations
@@ -21,8 +25,9 @@ from .agents.roles import CouncilMember, Framer, Judge, Researcher
 from .agents.specs import COUNCIL_MEMBERS, AgentSpec
 from .config import CouncilConfig
 from .llm import LLMClient
-from .schemas import AgentAssessment
+from .schemas import AgentAssessment, NumbersReport
 from .state import CouncilState, MemberTask
+from .tools import check_model, estimates_key, run_data_checks, run_simulation
 
 
 def build_council_graph(
@@ -59,7 +64,7 @@ def build_council_graph(
             question=state["question"],
             context=state.get("context"),
             frame=state["frame"],
-            evidence=state.get("evidence", []),
+            evidence=ledger(state),
             **extra,
         )
 
@@ -75,6 +80,13 @@ def build_council_graph(
         evidence, call, note = researcher.research(state["question"], state.get("context"), state["frame"])
         return {"evidence": evidence, "research_note": note, "calls": [call] if call else []}
 
+    def check_data(state: CouncilState) -> dict:
+        frame = state["frame"]
+        model, note = check_model(frame.decision_model)
+        results, facts = run_data_checks(frame.data_points, first_fact=len(state.get("facts", [])) + 1)
+        frame = frame.model_copy(update={"decision_model": model or frame.decision_model.none()})
+        return {"frame": frame, "numbers": NumbersReport(model=model, note=note, data_checks=results), "facts": facts}
+
     def opening_statement(t: MemberTask) -> dict:
         assessment, call = council[t["agent_id"]].opening_statement(
             t["question"], t["context"], t["frame"], t["evidence"]
@@ -83,6 +95,20 @@ def build_council_graph(
 
     def close_round(state: CouncilState) -> dict:
         return {"round": max(a.round for a in state["assessments"])}
+
+    def simulate(state: CouncilState) -> dict:
+        numbers = state.get("numbers")
+        if numbers is None or numbers.model is None:
+            return {}
+        positions = latest_positions(state["assessments"])
+        if numbers.rounds:
+            previous = [a for a in state["assessments"] if a.round == numbers.rounds[-1].round]
+            if estimates_key(previous) == estimates_key(positions):
+                return {}  # nobody changed a number, so the results would be identical
+        result, facts = run_simulation(
+            numbers.model, positions, state["round"], names, first_fact=len(state.get("facts", [])) + 1
+        )
+        return {"numbers": numbers.model_copy(update={"rounds": [*numbers.rounds, result]}), "facts": facts}
 
     def cross_examine(t: MemberTask) -> dict:
         own = next(p for p in t["positions"] if p.agent_id == t["agent_id"])
@@ -107,7 +133,7 @@ def build_council_graph(
             state["question"],
             state.get("context"),
             state["frame"],
-            state.get("evidence", []),
+            ledger(state),
             state["assessments"],
             state.get("challenges", []),
             state.get("responses", []),
@@ -148,8 +174,10 @@ def build_council_graph(
     graph = StateGraph(CouncilState)
     graph.add_node("frame_problem", frame_problem)
     graph.add_node("research", research)
+    graph.add_node("check_data", check_data)
     graph.add_node("opening_statement", opening_statement)
     graph.add_node("close_round", close_round)
+    graph.add_node("simulate", simulate)
     graph.add_node("cross_examine", cross_examine)
     graph.add_node("exchange_challenges", exchange_challenges)
     graph.add_node("respond_and_revise", respond_and_revise)
@@ -157,14 +185,21 @@ def build_council_graph(
 
     graph.add_edge(START, "frame_problem")
     graph.add_edge("frame_problem", "research")
-    graph.add_conditional_edges("research", convene_council, ["opening_statement"])
+    graph.add_edge("research", "check_data")
+    graph.add_conditional_edges("check_data", convene_council, ["opening_statement"])
     graph.add_edge("opening_statement", "close_round")
-    graph.add_conditional_edges("close_round", after_round, ["cross_examine", "judge"])
+    graph.add_edge("close_round", "simulate")
+    graph.add_conditional_edges("simulate", after_round, ["cross_examine", "judge"])
     graph.add_edge("cross_examine", "exchange_challenges")
     graph.add_conditional_edges("exchange_challenges", dispatch_challenges, ["respond_and_revise"])
     graph.add_edge("respond_and_revise", "close_round")
     graph.add_edge("judge", END)
     return graph.compile()
+
+
+def ledger(state: CouncilState) -> list:
+    """What members and the Judge see as evidence: web findings, then computed facts."""
+    return [*state.get("evidence", []), *state.get("facts", [])]
 
 
 def latest_positions(assessments: list[AgentAssessment]) -> list[AgentAssessment]:

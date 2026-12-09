@@ -17,6 +17,7 @@ from .schemas import (
     ChallengeResponse,
     Evidence,
     LLMCall,
+    NumbersReport,
     ProblemFrame,
     ResponseKind,
     Verdict,
@@ -56,6 +57,8 @@ class CouncilResult(BaseModel):
     frame: ProblemFrame
     evidence: list[Evidence] = []
     research_note: Optional[str] = None
+    facts: list[Evidence] = []  # computed by the statistical tools (N-1, N-2, ...)
+    numbers: Optional[NumbersReport] = None
     assessments: list[AgentAssessment]
     challenges: list[Challenge] = []
     responses: list[ChallengeResponse] = []
@@ -94,7 +97,7 @@ def run_council(
         llm or create_llm(), config, members, research_llm=research_llm, judge_llm=judge_llm
     )
     inputs = {"question": question.strip(), "context": context}
-    run_config: dict = {"recursion_limit": 20 + 6 * config.max_rounds}
+    run_config: dict = {"recursion_limit": 25 + 8 * config.max_rounds}
     if config.max_concurrency:
         run_config["max_concurrency"] = config.max_concurrency
 
@@ -119,6 +122,8 @@ def run_council(
         frame=final["frame"],
         evidence=evidence,
         research_note=final.get("research_note"),
+        facts=final.get("facts", []),
+        numbers=final.get("numbers"),
         assessments=assessments,
         challenges=challenges,
         responses=responses,
@@ -184,6 +189,7 @@ def load_council_result(text: str) -> CouncilResult:
             c.setdefault("evidence_ids", [])
     verdict = data["verdict"]
     verdict.setdefault("debate_summary", "")
+    verdict.setdefault("plain_summary", "")
     known = {"decisive", "accepted", "discounted", "rejected"}
     for r in verdict.get("claim_rulings", []):
         value = str(r.get("ruling", "")).lower()

@@ -11,7 +11,7 @@ from __future__ import annotations
 import operator
 from typing import Annotated, Optional, TypedDict
 
-from .schemas import AgentAssessment, Challenge, ChallengeResponse, Evidence, LLMCall, ProblemFrame, Verdict
+from .schemas import AgentAssessment, Challenge, ChallengeResponse, Evidence, LLMCall, NumbersReport, ProblemFrame, Verdict
 
 
 class CouncilState(TypedDict, total=False):
@@ -23,6 +23,10 @@ class CouncilState(TypedDict, total=False):
     frame: ProblemFrame
     evidence: list[Evidence]
     research_note: Optional[str]  # why the ledger is empty, if research failed or was skipped
+
+    # Statistical tools: computed facts (N-1, N-2, ...) join the ledger; the report feeds the UI.
+    facts: Annotated[list[Evidence], operator.add]
+    numbers: NumbersReport
 
     # Every position statement from every member, all rounds (round 0 = opening).
     assessments: Annotated[list[AgentAssessment], operator.add]

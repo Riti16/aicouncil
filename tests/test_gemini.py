@@ -21,6 +21,7 @@ ASSESSMENT = AssessmentOutput(
     would_change_my_mind=[],
     open_questions=[],
     recommendation="r",
+    estimates=[],
 )
 
 

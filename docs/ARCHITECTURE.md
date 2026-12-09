@@ -23,10 +23,16 @@ frame_problem ─────────── Framer: neutral restatement, opt
   ▼
 research ──────────────── web search → shared evidence ledger (E-1, E-2, …)
   │
+  ▼
+check_data ────────────── code: checks the decision model; data checks → computed facts (N-1, …)
+  │
   ├─ Send ─► opening_statement × N      parallel, isolated: each member sees only the
   │                                      question, frame and ledger
   ▼
 close_round ◄──────────────────────────────────────────────┐   (join)
+  │                                                         │
+simulate ──────────────── code: Monte Carlo + sensitivity from the members' estimates,
+  │                       rerun only if an estimate changed → computed facts
   │                                                         │
   ├─ debate still moving and round < max_rounds?            │
   │     │ yes                                               │
@@ -60,6 +66,28 @@ different question. The Framer produces one shared `ProblemFrame` (decision stat
 options including doing nothing, embedded assumptions, information gaps, success
 criteria) so they disagree about the answer, not the question. It is told not to take a
 position.
+
+**Statistical tools (code, not model calls).** The Framer also writes a `DecisionModel`
+(an outcome, a formula over two to six named inputs with neutral low / likely / high
+ranges, and a break-even threshold) and copies any sample-based `DataPoint`s the user gave.
+Members add their own `estimates` for the inputs in their opening statements and may send
+`revised_estimates` when they revise. `ai_council.tools` does the rest without any model:
+
+- `formula.py` parses the formula with `ast` and accepts only arithmetic on declared names
+  (+ - * / **, numbers, min, max, abs); constants become floats so `**` cannot build huge
+  integers; failed arithmetic (x/0, overflow) becomes NaN and is left out.
+- `data_checks.py`: Wilson 95% interval and sample size for ±5 points for a single rate;
+  two-proportion z-test, 95% interval for the difference and the sample per group for 80%
+  power for an A/B test.
+- `simulation.py`: PERT draws (a smooth curve peaked at the likely value, bounded by the
+  range), 10,000 scenarios per member with a fixed seed shared by all members (so their
+  differences come from their numbers, not the draws), the pooled distribution, a
+  histogram, and a tornado sensitivity analysis with break-even values found by bisection.
+
+Results are stored in `numbers: NumbersReport` and appended to `facts` as `Evidence` with
+`computed=True` and ids `N-1`, `N-2`, … Members and the Judge see the evidence ledger as web
+findings followed by computed facts. Questions without quantities skip the tools, with the
+reason recorded in `NumbersReport.note`.
 
 ---
 
@@ -357,6 +385,7 @@ chosen, and the layout works down to phone width.
 ```
 src/ai_council/
   schemas.py        data contracts (LLM outputs and stored records)
+  tools/            statistical tools: formula.py, data_checks.py, simulation.py (no model calls)
   state.py          LangGraph state with append reducers; MemberTask payload
   graph.py          build_council_graph(): nodes and edges
   council.py        run_council() -> CouncilResult (full traceable record + metrics)

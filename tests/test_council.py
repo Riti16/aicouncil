@@ -139,7 +139,7 @@ def test_failed_research_leaves_an_empty_ledger_and_the_council_carries_on():
 
     assert result.evidence == [] and "search tool unavailable" in result.research_note
     (judge,) = llm.by_node("judge")
-    assert "(empty: web research failed" in judge.prompt
+    assert "(no web findings: web research failed" in judge.prompt
     assert all(cl.evidence_ids == [] for a in result.assessments for cl in a.claims)  # E-1 no longer exists
 
 

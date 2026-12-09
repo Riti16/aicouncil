@@ -23,6 +23,7 @@ harness that tests whether the council actually decides better than a single mod
 - [Quick start](#quick-start)
 - [Meet the council: the five roles](#meet-the-council-the-five-roles)
 - [How a session works](#how-a-session-works)
+- [The numbers: statistical tools](#the-numbers-statistical-tools)
 - [Why this is not just five chatbots](#why-this-is-not-just-five-chatbots)
 - [Getting a free API key](#getting-a-free-api-key)
 - [Using it](#using-it)
@@ -116,16 +117,20 @@ coming from the model's own memory; no invented statistics, studies or links.
 flowchart TD
     Q([Your question]) --> F["Framer: restates the decision, options, hidden assumptions"]
     F --> R["Researcher: web evidence ledger (optional)"]
-    R --> O["Opening statements: Optimist, Skeptic, Economist and Customer, in parallel and independently"]
-    O --> X{"Another debate round?"}
+    R --> K["Data checks (code): how far your sample numbers can be trusted"]
+    K --> O["Opening statements: Optimist, Skeptic, Economist and Customer, in parallel and independently"]
+    O --> S["Simulation (code): scenarios and sensitivity from the members' estimates"]
+    S --> X{"Another debate round?"}
     X -->|yes| C["Cross-examination: each member challenges specific claims of the others"]
     C --> V["Response and revision: each member concedes or rebuts, then updates its position"]
-    V --> X
+    V --> S
     X -->|"no: positions settled or round limit reached"| J["Judge: rules on evidence and reasoning"]
     J --> D(["Verdict, risks, next steps, and what would change the verdict"])
 ```
 
-1. **Framing.** The question is restated precisely and neutrally.
+1. **Framing.** The question is restated precisely and neutrally. If the decision turns on
+   numbers, the framer also writes a small decision model (see
+   [the numbers](#the-numbers-statistical-tools)).
 2. **Research** (optional). Web findings become numbered evidence items.
 3. **Opening statements.** All four members answer **at the same time, without seeing
    each other**, so nobody anchors on someone else's view.
@@ -165,6 +170,30 @@ stances. In the sample below nobody changed stance, but the Optimist became less
 (0.72 → 0.65) after the other three members challenged its pricing claim.
 
 ![Where each member stands](docs/images/stances.jpg)
+
+---
+
+## The numbers: statistical tools
+
+Arguments about a decision often hide a disagreement about numbers: how many people will
+sign up, how big the uplift really is. The council turns those numbers into something
+everyone can check. **The models supply the inputs; plain Python code does the maths.** The
+tools make **no model requests**, so a session still costs at most 14 requests, and with
+the same inputs they always give the same results (fixed random seed).
+
+| Tool | What it does | When it runs |
+|---|---|---|
+| **Decision model** | The framer writes the outcome that matters as a small formula over two to six inputs, each with a neutral low / likely / high range, e.g. `visitors * uplift * order_value * margin - build_cost`. Code checks the formula is plain arithmetic before anything runs it. | Once, in the framing step. Skipped for questions that are not about quantities ("should I dye my hair blue?"). |
+| **Data checks** | For numbers you supply that come from a sample: a survey result gets a 95% confidence interval, its margin of error and the sample needed for ±5 points; an A/B test gets the difference with its confidence interval, a p-value, and the sample per group needed to detect a difference that size. | Right after research, before the opening statements, so members argue from checked data. |
+| **Scenario simulation** (Monte Carlo) | Each member gives its own ranges for the inputs it has a view on. Code runs 10,000 scenarios per member, drawing every input from its range, and reports the chance that the outcome reaches the break-even point, the median and the middle 80% of outcomes, for each member and for all of them pooled. | After the opening statements, and again after the debate if any member changed a number. |
+| **Sensitivity** (tornado) | Moves each input from the lowest to the highest value any member gave, holding the others at their middle values, and ranks the inputs by how far the outcome moves. It also finds the break-even value of each input. | With every simulation. |
+
+The results join the evidence ledger as **computed facts** (`N-1`, `N-2`, …). Members can
+cite them in their claims and challenges, revise their own estimates in the debate (which
+reruns the simulation), and the Judge is told they are exact arithmetic on stated numbers:
+they show what the numbers imply, not that the numbers are right. The page shows them in
+**The numbers** panel: the chance it pays off with the spread of outcomes, the chance by
+member, the inputs that matter most, every member's estimates, and the data checks.
 
 ---
 
@@ -328,9 +357,10 @@ as a flowchart engine:
 - **State** is the shared notebook of a session: the framing, evidence, every position in
   every round, every challenge and reply, and the verdict. Lists are *appended to*, never
   overwritten, so the full history is kept.
-- **Nodes** are the steps (`frame_problem`, `research`, `opening_statement`,
-  `cross_examine`, `respond_and_revise`, `judge`). Each is a plain Python function that
-  returns what to add to the notebook.
+- **Nodes** are the steps (`frame_problem`, `research`, `check_data`, `opening_statement`,
+  `simulate`, `cross_examine`, `respond_and_revise`, `judge`). Each is a plain Python
+  function that returns what to add to the notebook. `check_data` and `simulate` are the
+  statistical tools: code only, no model calls.
 - **`Send`** runs the four members in parallel, giving each only the information it is
   allowed to see at that step.
 - **Join nodes** wait for all four before moving on; a **conditional edge** decides
@@ -347,14 +377,15 @@ src/ai_council/
   agents/specs.py      the four roles, as data (adding a role = adding one entry)
   agents/roles.py      Framer, Researcher, CouncilMember, Judge
   prompts.py           every instruction the models receive
-  schemas.py           the forms: claims, challenges, responses, verdict
+  schemas.py           the forms: claims, challenges, responses, verdict, numbers
+  tools/               the statistical tools: safe formulas, data checks, simulation, sensitivity
   state.py, graph.py   the LangGraph state and flowchart
   council.py           run_council(): runs a session, returns the full record
   llm/                 OpenRouter, Gemini and Claude clients, rate limiting, retries
   eval/                benchmark scenarios, the four systems, grading, reports
   web/                 FastAPI server, live event stream, the page, bundled samples
   cli.py               the ai-council command
-tests/                 99 tests; they run offline with a scripted model, no keys needed
+tests/                 129 tests; they run offline with a scripted model, no keys needed
 docs/ARCHITECTURE.md   the detailed design
 ```
 
@@ -406,6 +437,10 @@ Honest notes on where things stand:
 - **Web research depends on the Gemini free tier**, which allows few requests a day; when
   it is used up, sessions continue without evidence.
 - **One live session at a time**, to protect small free quotas.
+- **The simulation is only as good as its inputs.** The inputs are drawn independently (a
+  real model might link, say, price and sign-ups), and the formula is written by a model,
+  so it can leave something out. The code checks that the formula is safe arithmetic, not
+  that it is the right model of the business.
 
 Next: run the full 12-scenario benchmark, add human review of the checklists, tune the
 debate so members defend well-supported claims, and tune the "deliberate" baseline.

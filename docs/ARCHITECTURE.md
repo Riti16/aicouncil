@@ -49,11 +49,11 @@ judge ─────────────────── Verdict
 END
 ```
 
-A default run has one debate round: 1 framing + 1 research + N opening + N
-cross-examination + up to N revision calls + 1 Judge, so 15 calls with four members.
-The app caps debates at one round (`MAX_DEBATE_ROUNDS`), so a session costs at most 14
-requests; library callers can pass a larger `CouncilConfig.max_rounds`, and later rounds
-then run only while something is still moving.
+A default run has one debate round: 1 framing + N opening + N cross-examination + up to
+N revision calls + 1 Judge, so at most 14 model requests with four members (research is one
+more call, to Gemini, when a Gemini key is set). With no debate it is 6. The app caps debates
+at one round (`MAX_DEBATE_ROUNDS`); library callers can pass a larger
+`CouncilConfig.max_rounds`, and later rounds then run only while something is still moving.
 
 **One change from the original sketch:** the Customer runs in parallel with the other
 three rather than after them. In the opening round every member should commit to a
@@ -205,14 +205,25 @@ class SupportsResearch(Protocol):  # optional; GeminiLLM implements it with Goog
   `create_llm()` picks the first with a key set (OpenRouter, Gemini, Claude). The
   research and Judge steps can each use their own client (`research_llm`, `judge_llm`),
   e.g. members on a free OpenRouter model, research on Gemini's Google Search.
+- **Each member can have its own model** (`member_llms`, a member id → client map). The web
+  server fills it from `MIXED_MEMBER_MODELS` in `config.py`: a list of free models per member,
+  first one that is on OpenRouter's free list that day wins, and no two members (nor a member
+  and the Judge) share a model. A member whose model fails gets 2 attempts instead of 5, then
+  switches to the main model for the rest of the session (its card lists both models). If
+  the main model fails too, the member misses that step: an `Absence` is recorded, shown on
+  the page and passed to the Judge. The CLI runs every member on one model.
 - **`OpenRouterLLM`** calls OpenRouter's chat-completions API over plain HTTP. It reads
   each model's supported parameters from the public model list and picks the strongest
   JSON mode available: strict JSON schema (with `provider.require_parameters`), else JSON
   mode plus the schema in the prompt, else the schema in the prompt alone. It sends
   `reasoning.effort` only to models that support it. A reply that fails validation gets
-  one repair attempt with the error quoted back. Free models are paced to 20 requests a
-  minute; a daily-quota 429 fails at once with `quota_exhausted`, and the CLI checks the
-  key's remaining free requests before starting. No identifying headers are sent.
+  one repair attempt with the error quoted back; `extract_json` also finds the JSON inside
+  a model's `<think>` block or surrounding chatter. Only `:free` models are allowed when the
+  main model is free: `with_model` refuses anything else. Free models are paced to 20
+  requests a minute; a daily-quota 429 fails at once with `quota_exhausted` and a message
+  saying when the quota resets (midnight UTC). The CLI and the web server check the key's
+  remaining free requests before starting and refuse a session that would not fit. No
+  identifying headers are sent.
 - **`GeminiLLM`** calls Gemini (`gemini-4-hydrogen` by default) through
   `models.generate_content` with the Pydantic schema sent as `response_json_schema`
   (refs inlined) and the reply validated against the same model. Council effort maps to
@@ -339,6 +350,26 @@ per output and 2 per head-to-head comparison: about 23 per scenario, or roughly 
 OpenRouter's 50 free daily requests for the full 12-scenario benchmark. Grading can run on
 a different provider or model family so it does not compete with the arms for quota.
 
+### Live grading (`eval/live.py`)
+
+The web page can grade the question you just asked, with no scenario file. With **Grade
+against a single AI** ticked, `LiveGrader` runs next to the council:
+
+1. While the council works: the main model answers the question alone **3 times** in
+   parallel (`SINGLE_TRIES`), and its most common verdict is the one graded
+   (`pick_verdict`; if all three differ, the middle one on the GO … NO GO scale). Asking one
+   model several times is a strong baseline, so the council is not compared with one
+   unlucky answer.
+2. Also during the run: a grader model (`GRADER_MODELS`, a different family from the main
+   model where possible) writes a checklist from the question alone, before any answer exists.
+3. After the verdict, if there was a debate: the Judge rules a second time on the opening
+   statements only (node `judge_before_debate`). This is the "did the debate help?" arm.
+4. The grader marks every arm blind against the checklist, then compares council and single
+   AI head to head, asked twice with the order swapped.
+
+That is 10 extra requests (3 + 1 + 1 + 3 + 2), or 9 with no debate (`grading_calls`). The
+result is saved next to the session (`sessions/graded/`) and replays with it.
+
 **Token use.** Members reason at low effort by default (`CouncilConfig.member_effort`),
 and cross-examiners see a slim view of the other positions (thesis, claims with their
 basis, and what would change each member's mind). Together with the six-claim cap, the
@@ -364,19 +395,20 @@ live sessions and replays share one code path in the browser, and replays cost n
 | `POST /api/runs`, `GET /api/runs/{id}/events` | start a live session and stream it; one at a time, and refused up front if today's free quota cannot cover it |
 | `GET /api/saved`, `GET /api/saved/{name}/events` | list and replay saved sessions (`~/.ai-council/sessions/` plus the bundled sample); files from earlier record versions are upgraded on load |
 | `POST /api/keys`, `DELETE /api/keys/{provider}` | set or forget an API key pasted into the page; checked first, kept in memory only |
-| `GET /api/evals`, `GET /api/evals/{name}` | evaluation summaries for the dashboard |
+| `GET /api/evals`, `GET /api/evals/{name}` | benchmark summaries (the page shows live grading instead; use `ai-council eval report`) |
 | `GET /api/status` | provider, model, free requests left, roster |
 
-**The page.** A question box (with optional background, debate rounds and research
-toggles) or a replay picker; a stepper showing the current stage; four member cards
-(stance, confidence, thesis, claims with challenged / amended / withdrawn markers, what
-changed and why); a stance tracker showing each member's opening and latest position; the
-debate floor with every challenge, its target claim, kind, severity and the reply; and
-the Judge's verdict with claim rulings, risks, next steps and what would change it. The
-Evaluation tab shows the four arms side by side: decision-quality and cost charts, head to
-head results, a per-scenario table and the full metrics table, with caveats when
-references are unreviewed or there are few scenarios. Light and dark themes are each
-chosen, and the layout works down to phone width.
+**The page.** The Council tab has a short intro, the API-key box (shown until a key is
+set), and the question box: examples, optional background, the debate setting, toggles for
+research, mixed models and grading, the models on the council, a request budget for the
+session, and a replay picker. During a session: a progress bar that stays in view, the
+Judge's verdict at the top (details folded), a one-line summary of where the members ended
+up, four member cards (stance, confidence, a short thesis, what changed, claims folded
+away), the debate with every challenge and reply, the stance chart, and the numbers panel.
+Below that, "What it's good for" lists the kinds of questions the council suits, each with
+an example that fills the form. The Evaluation tab shows the live grading for the current
+session: the verdicts side by side, the scores, "did the debate help?", and how it was
+graded. Light and dark themes, and the layout works down to phone width.
 
 ---
 
@@ -397,7 +429,8 @@ src/ai_council/
   agents/specs.py   the four council roles as data (incl. challenge duties)
   agents/roles.py   Framer, Researcher, CouncilMember, Judge
   render.py, cli.py Markdown report and `ai-council` command
-  eval/             Phase 3: scenarios, arms, grading, runner, report, human review (`ai-council eval`)
+  eval/             Phase 3: scenarios, arms, grading, runner, report, human review (`ai-council eval`),
+                    and live grading of a web session (live.py)
   web/              Phase 4: FastAPI server, event stream, replay, static page, bundled samples
 tests/              offline tests with a scripted LLM
 ```

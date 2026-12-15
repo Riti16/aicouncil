@@ -13,6 +13,7 @@ and challenge them and the Judge can weigh them. No tool makes a model request.
 from __future__ import annotations
 
 import math
+import re
 from typing import Optional
 
 from ..schemas import (
@@ -57,7 +58,9 @@ def check_model(model: DecisionModel) -> tuple[Optional[DecisionModel], Optional
     try:
         tree = parse(model.formula, set(variables))
     except FormulaError as e:
-        return None, f"the decision model could not be used: {e}"
+        shown = " ".join(model.formula.split())
+        shown = shown if len(shown) <= 120 else shown[:119] + "…"
+        return None, f"the decision model could not be used: {e}. The formula was: {shown}"
     used = used_variables(tree)
     kept = [v for name, v in variables.items() if name in used][:MAX_VARIABLES]
     if not kept or len(kept) < len(used):
@@ -67,6 +70,29 @@ def check_model(model: DecisionModel) -> tuple[Optional[DecisionModel], Optional
     if math.isnan(formula({v.name: v.likely for v in kept})):
         return None, "the decision model's formula cannot be computed at the likely values"
     return checked, None
+
+
+def _count_pattern(n: int) -> str:
+    """Regex for n written with or without thousands separators: 4200, 4,200."""
+    digits = str(n)
+    head, rest = digits[: len(digits) % 3 or 3], digits[len(digits) % 3 or 3:]
+    return head + "".join(f",?{rest[i:i + 3]}" for i in range(0, len(rest), 3))
+
+
+def fix_counts(point: DataPoint, source: str) -> DataPoint:
+    """Models sometimes copy "41 of 60" as rate 41, which would read as 41%.
+
+    A whole-number rate above 1 that the user's own text gives as "<rate> of <n>"
+    (or "out of", "/") is a count, so it becomes the fraction rate / n.
+    """
+    updates = {}
+    for rate_key, n_key in (("rate_a", "n_a"), ("rate_b", "n_b")):
+        rate, n = getattr(point, rate_key), getattr(point, n_key)
+        if rate is None or not n or rate <= 1 or rate > n or not float(rate).is_integer():
+            continue
+        if re.search(rf"(?<![\d.,]){int(rate)}\s*(?:of|out of|/)\s*{_count_pattern(n)}(?![\d.,]\d)", source, re.IGNORECASE):
+            updates[rate_key] = rate / n
+    return point.model_copy(update=updates) if updates else point
 
 
 def run_data_checks(points: list[DataPoint], first_fact: int = 1) -> tuple[list[DataCheckResult], list[Evidence]]:

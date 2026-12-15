@@ -9,7 +9,19 @@ from __future__ import annotations
 from typing import Iterable, Optional
 
 from .agents.specs import AgentSpec
-from .schemas import AgentAssessment, Challenge, ChallengeResponse, Claim, Evidence, ProblemFrame
+from .schemas import Absence, AgentAssessment, Challenge, ChallengeResponse, Claim, Evidence, ProblemFrame
+
+# Every agent writes for a general audience: the output is read live, often on a big screen.
+PLAIN_ENGLISH = """
+
+How to write: plain, simple English that anyone can follow at a glance.
+- Short sentences and everyday words. Put the point first and stop once it is made.
+- No jargon, buzzwords or unexplained abbreviations: say "customers who leave", not "churn \
+exposure"; "a small test", not "a bounded hybrid pilot".
+- Keep each text field to one or two sentences unless the field asks for more.
+- Write chances and confidence as percentages in text: "35%", not "0.35".
+- Ids such as E-3, SKE-2 or CH1-ECO-1 go in brackets after the words they support. Never let an \
+id stand in for words: say what the claim or challenge was."""
 
 # --------------------------------------------------------------------------- #
 # Framer
@@ -35,7 +47,7 @@ per year). The members will give their own ranges and code will simulate the out
 taste, values or ethics, set applicable to false and leave the rest empty.
 - data_points: copy any sample-based numbers the user gave (survey results, conversion rates, A/B \
 test results) with their sample sizes, so code can check how far they can be trusted. Never invent \
-data; leave it empty if the user gave none."""
+data; leave it empty if the user gave none.""" + PLAIN_ENGLISH
 
 
 def framer_prompt(question: str, context: Optional[str]) -> str:
@@ -53,7 +65,7 @@ key questions, so the council argues from facts rather than memory.
 Report what you find as short, specific factual statements: figures, dates, prices, rates, named \
 studies or companies. Cover evidence that cuts against acting as well as evidence for it. Do not \
 give opinions or recommendations. Where the searches turn up nothing reliable on a question, say \
-so in one sentence rather than filling the gap from memory."""
+so in one sentence rather than filling the gap from memory.""" + PLAIN_ENGLISH
 
 
 def research_prompt(question: str, context: Optional[str], frame: ProblemFrame) -> str:
@@ -117,7 +129,7 @@ def member_system_prompt(spec: AgentSpec) -> str:
         lens="\n".join(f"- {item}" for item in spec.lens),
         discipline=spec.discipline,
         non_commercial_hint=spec.non_commercial_hint,
-    )
+    ) + PLAIN_ENGLISH
 
 
 def opening_statement_prompt(
@@ -155,7 +167,11 @@ def cross_examination_prompt(
         "Issue one to three challenges, each aimed at one specific claim id belonging to another member. "
         "Choose challenges that would change the decision if the member cannot answer them. Engage with "
         "what the member actually claimed rather than restating your own case, and do not challenge "
-        "claims you agree with just to fill a quota. Use the evidence ledger where it bears on a claim."
+        "claims you agree with just to fill a quota. Use the evidence ledger where it bears on a claim.\n\n"
+        "Spread your challenges: aim at most one at any one member; only the first is kept. The "
+        "others will already go after the members they disagree with, so the claims of members who "
+        "lean your way are the ones most likely to go untested: if a member shares your stance or leans "
+        "the same way, challenge their weakest claim."
         + (
             " If a member's estimate looks wrong, challenge the claim that depends on it and use the computed "
             "facts (N-n), which show which inputs move the outcome most."
@@ -181,21 +197,56 @@ def revision_prompt(
         f"{render_evidence(evidence)}\n\n"
         f"<your_position>\n{render_assessment(own, names.get(own.agent_id))}\n</your_position>\n\n"
         f"<challenges_to_you>\n{received}\n</challenges_to_you>\n\n"
-        f"Round {own.round + 1}: other members have challenged your claims. Answer each challenge on its "
-        "merits: concede when it is right, partially concede when it narrows your claim, rebut when it is "
-        "wrong, and say why. Changing your mind because of a good argument is a strength here; holding a "
-        "position you can no longer defend is not, and neither is giving way to a challenge that does not "
-        "hold up.\n\n"
+        f"Round {own.round + 1}: other members have challenged your claims. A challenge is not right just "
+        "because someone made it. Before answering each one, test it: are its facts right according to the "
+        "user's context and the evidence ledger, does it attack what you actually claimed, and would it "
+        "change the decision if it were true?\n"
+        "- Rebut when it fails any of those tests, and say exactly where it goes wrong.\n"
+        "- Partially concede when part of it holds: say which part you give up and which part still stands.\n"
+        "- Concede only when it proves a real error in your facts or reasoning.\n"
+        "Stay in your role. Others disagreeing with you is not a reason to move; move only as far as the "
+        "errors a challenge actually proves. The Judge discounts a member who holds a claim it can no "
+        "longer defend, and equally one who gives way to challenges that do not hold up.\n\n"
         "Then restate your position. Withdraw claims you no longer stand behind, amend claims that should "
         "be narrower or relabelled (keep their ids), and add new claims only if the debate surfaced "
-        "something important. If your stance or claims changed because of a challenge, list its id in "
-        "persuaded_by."
+        "something important. Write your recommendation first, then choose the stance that says the same "
+        "thing: if you now advise acting only once something changes, that is conditional; if you advise "
+        "against acting as proposed, it is lean_oppose or oppose. If your stance or claims changed because "
+        "of a challenge, list its id in persuaded_by."
         + (
             " If the debate showed one of your estimates is off, give the corrected range in "
             "revised_estimates; code will rerun the simulation."
             if frame.decision_model.applicable
             else ""
         )
+    )
+
+
+def follow_up_prompt(
+    question: str,
+    context: Optional[str],
+    frame: ProblemFrame,
+    evidence: list[Evidence],
+    own: AgentAssessment,
+    challenges: list[Challenge],
+    unanswered: list[Challenge],
+    position_missing: bool,
+    names: dict[str, str],
+) -> str:
+    """Ask a member for what its revision left out: answers to skipped challenges, or its position."""
+    gaps = []
+    if unanswered:
+        gaps.append("did not answer " + ", ".join(c.id for c in unanswered))
+    if position_missing:
+        gaps.append("left your thesis and recommendation blank")
+    return (
+        revision_prompt(question, context, frame, evidence, own, challenges, names)
+        + "\n\n<follow_up>\n"
+        f"Your reply to these challenges was incomplete: you {' and '.join(gaps)}. Reply again with "
+        + ("a response to each of " + ", ".join(c.id for c in unanswered) + " (test it as above), and " if unanswered else "")
+        + "your position after this round: thesis, recommendation, stance, confidence and revision note. "
+        "Write every field out in full sentences; never answer with \"...\" or leave a field empty.\n"
+        "</follow_up>"
     )
 
 
@@ -240,7 +291,7 @@ short sentences in everyday words, with no ids."""
 
 def judge_system_prompt(members: Iterable[AgentSpec]) -> str:
     roster = ", ".join(f"{m.name} ({m.title.lower()})" for m in members)
-    return JUDGE_SYSTEM.format(roster=roster)
+    return JUDGE_SYSTEM.format(roster=roster) + PLAIN_ENGLISH
 
 
 def judge_prompt(
@@ -253,9 +304,11 @@ def judge_prompt(
     responses: list[ChallengeResponse],
     members: Iterable[AgentSpec],
     research_note: Optional[str] = None,
+    absences: Iterable[Absence] = (),
 ) -> str:
     members = tuple(members)
     names = {m.id: m.name for m in members}
+    absences = tuple(absences)
     order = {m.id: i for i, m in enumerate(members)}
     latest = _latest_positions(assessments, order)
 
@@ -274,8 +327,30 @@ def judge_prompt(
         sections.append(f"<debate_transcript>\n{render_transcript(challenges, responses, names)}\n</debate_transcript>")
     if any(a.round > 0 for a in assessments):
         sections.append(f"<position_history>\n{render_position_history(assessments, order)}\n</position_history>")
-    sections.append("Rule on the decision. Include one argument evaluation for each council member.")
+    if absences:
+        sections.append(f"<not_heard>\n{render_absences(absences, names)}\n</not_heard>")
+    sections.append(
+        "Rule on the decision. Include one argument evaluation for each council member"
+        + (" who gave an opening statement." if any(a.step == "opening" for a in absences) else ".")
+    )
     return "\n\n".join(sections)
+
+
+def render_absences(absences: Iterable[Absence], names: dict[str, str]) -> str:
+    """Steps members missed because their AI model failed: a technical fault, not a choice."""
+    lines = []
+    for a in absences:
+        who = names.get(a.agent_id, a.agent_id)
+        if a.step == "opening":
+            lines.append(f"- {who} gave no opening statement: its AI model failed. Count this as no view, neither for nor against.")
+        elif a.step == "cross_examine":
+            lines.append(f"- {who} raised no challenges in round {a.round}: its AI model failed.")
+        else:
+            lines.append(
+                f"- {who} could not reply to its challenges in round {a.round}: its AI model failed. Those challenges "
+                "went unanswered for that reason, not because they were dodged; weigh them on their merits."
+            )
+    return "\n".join(lines)
 
 
 # --------------------------------------------------------------------------- #
@@ -335,7 +410,7 @@ def render_evidence(evidence: list[Evidence], note: Optional[str] = None) -> str
 
 
 def render_claim(c: Claim) -> str:
-    tags = [c.claim_type.value, f"confidence {c.confidence:.2f}"]
+    tags = [c.claim_type.value, f"{_pct(c.confidence)} sure"]
     if c.amended_round is not None:
         tags.append(f"amended in round {c.amended_round}")
     cites = ", ".join(c.evidence_ids) if c.evidence_ids else "none"
@@ -358,7 +433,7 @@ def render_assessment(a: AgentAssessment, name: Optional[str] = None) -> str:
     return (
         f'<member id="{a.agent_id}" name="{name or a.agent_id}" round="{a.round}">\n'
         f"Thesis: {a.thesis}\n"
-        f"Stance: {a.stance.value} (confidence {a.confidence:.2f})\n"
+        f"Stance: {a.stance.value} ({_pct(a.confidence)} sure)\n"
         f"Claims:\n{claims}\n"
         f"{render_estimates(a)}"
         f"Risks:\n{_bullets(a.risks)}\n"
@@ -380,7 +455,7 @@ def render_for_challenge(a: AgentAssessment, name: Optional[str] = None) -> str:
     return (
         f'<member id="{a.agent_id}" name="{name or a.agent_id}" round="{a.round}">\n'
         f"Thesis: {a.thesis}\n"
-        f"Stance: {a.stance.value} (confidence {a.confidence:.2f})\n"
+        f"Stance: {a.stance.value} ({_pct(a.confidence)} sure)\n"
         f"Claims:\n{claims}\n"
         f"{render_estimates(a)}"
         f"Would change my mind:\n{_bullets(a.would_change_my_mind)}\n"
@@ -419,7 +494,7 @@ def render_position_history(assessments: list[AgentAssessment], order: dict[str,
         history.setdefault(a.agent_id, []).append(a)
     lines = []
     for agent_id in sorted(history, key=lambda i: order.get(i, len(order))):
-        steps = " -> ".join(f"{a.stance.value} ({a.confidence:.2f})" for a in history[agent_id])
+        steps = " -> ".join(f"{a.stance.value} ({_pct(a.confidence)})" for a in history[agent_id])
         lines.append(f"{agent_id}: {steps}")
     return "\n".join(lines)
 
@@ -449,6 +524,10 @@ def _estimates_instruction(frame: ProblemFrame) -> str:
             "view on; the rest keep their neutral ranges."
         )
     return " There is no decision model for this question, so leave estimates empty."
+
+
+def _pct(x: float) -> str:
+    return f"{round(x * 100)}%"
 
 
 def _num(x: float) -> str:

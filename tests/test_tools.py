@@ -19,7 +19,7 @@ from ai_council.schemas import (
     Stance,
     Variable,
 )
-from ai_council.tools import check_model, fmt, run_data_checks, run_simulation
+from ai_council.tools import check_model, fix_counts, fmt, run_data_checks, run_simulation
 from ai_council.tools import data_checks, simulation
 from ai_council.tools.formula import FormulaError, compile_formula, parse
 from ai_council.web.events import replay_events, update_events
@@ -81,12 +81,21 @@ def test_formula_does_plain_arithmetic():
         "'text'",
         "lambda: 1",
         "unknown_name * 2",
+        "a <= b",
         "",
     ],
 )
 def test_formula_rejects_anything_but_arithmetic(formula):
     with pytest.raises(FormulaError):
         parse(formula, {"a", "b", "c"})
+
+
+def test_formula_accepts_the_notation_models_write():
+    # A live run failed on a formula like this: an "outcome =" prefix, × and − signs, $ and %.
+    f = compile_formula("net_savings = tickets × share × (human − ai) − $setup + 50% * MAX(bonus, 0)",
+                        {"tickets", "share", "human", "ai", "setup", "bonus"})
+    values = {"tickets": 60_000, "share": 0.55, "human": 6, "ai": 0.8, "setup": 90_000, "bonus": 10}
+    assert f(values) == pytest.approx(60_000 * 0.55 * 5.2 - 90_000 + 5)
 
 
 def test_failed_arithmetic_is_nan_not_a_crash():
@@ -96,6 +105,20 @@ def test_failed_arithmetic_is_nan_not_a_crash():
 
 
 # --------------------------------------------------------------------------- statistics
+
+
+@pytest.mark.parametrize(
+    ("rate", "n", "source", "expected"),
+    [
+        (41, 60, "In a pilot, 41 of 60 customers rated it good.", 41 / 60),  # a count, as a live run copied it
+        (130, 4200, "130 out of 4,200 visitors converted", 130 / 4200),
+        (41, 60, "41% of 60 users said yes", 41),  # a real percentage stays as it is
+        (0.68, 60, "41 of 60", 0.68),  # already a fraction
+    ],
+)
+def test_counts_copied_as_rates_are_turned_into_fractions(rate, n, source, expected):
+    point = DataPoint(label="pilot", kind=DataKind.PROPORTION, rate_a=rate, n_a=n, rate_b=0, n_b=0)
+    assert fix_counts(point, source).rate_a == pytest.approx(expected)
 
 
 def test_wilson_interval_matches_the_textbook_value():

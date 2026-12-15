@@ -11,7 +11,7 @@ from __future__ import annotations
 import operator
 from typing import Annotated, Optional, TypedDict
 
-from .schemas import AgentAssessment, Challenge, ChallengeResponse, Evidence, LLMCall, NumbersReport, ProblemFrame, Verdict
+from .schemas import Absence, AgentAssessment, Challenge, ChallengeResponse, Evidence, LLMCall, NumbersReport, ProblemFrame, Verdict
 
 
 class CouncilState(TypedDict, total=False):
@@ -34,6 +34,9 @@ class CouncilState(TypedDict, total=False):
     # Debate transcript, all rounds.
     challenges: Annotated[list[Challenge], operator.add]
     responses: Annotated[list[ChallengeResponse], operator.add]
+
+    # Steps members could not take because their model failed; the council carried on.
+    absences: Annotated[list[Absence], operator.add]
 
     # Last completed round (0 after opening statements).
     round: int

@@ -18,12 +18,15 @@ No identifying headers (app name, referrer) are sent.
 
 from __future__ import annotations
 
+import copy
 import json
 import logging
+import math
 import os
 import re
 import time
-from typing import Any, Optional
+from datetime import datetime, timedelta, timezone
+from typing import Any, Iterable, Optional
 
 import httpx
 from pydantic import ValidationError
@@ -59,6 +62,20 @@ def is_free_model(model_id: str) -> bool:
     return model_id.endswith(":free") or model_id == "openrouter/free"
 
 
+def free_quota_reset(now: Optional[datetime] = None) -> datetime:
+    """When OpenRouter's daily free-request counter resets: the next midnight UTC."""
+    now = now or datetime.now(timezone.utc)
+    return (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+def until_reset(now: Optional[datetime] = None) -> str:
+    """How long until the free requests reset, e.g. "6 h 12 min"."""
+    now = now or datetime.now(timezone.utc)
+    minutes = max(1, math.ceil((free_quota_reset(now) - now).total_seconds() / 60))
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours} h {minutes} min" if hours else f"{minutes} min"
+
+
 class OpenRouterLLM:
     def __init__(
         self,
@@ -80,6 +97,7 @@ class OpenRouterLLM:
             requests_per_minute = FREE_REQUESTS_PER_MINUTE
         # Public so several clients on one key (members, Judge) can share one per-minute budget.
         self.rate_limiter = RateLimiter(requests_per_minute) if requests_per_minute else None
+        self.attempts = ATTEMPTS
         self._models: Optional[list[dict]] = None
 
     # -- model information ---------------------------------------------------
@@ -99,6 +117,30 @@ class OpenRouterLLM:
                 f"OpenRouter has no model {self.model!r}. Run `ai-council --provider openrouter --list-models`."
             )
         return info
+
+    def with_model(self, model: str, *, attempts: Optional[int] = None) -> "OpenRouterLLM":
+        """Another model on the same key, sharing this client's connection, model list and
+        per-minute request budget (OpenRouter's free limits are per account, not per model).
+        ``attempts`` caps retries, e.g. for a model that has a fallback: failed attempts may
+        count against the daily free requests."""
+        if model == self.model:
+            return self
+        if is_free_model(self.model) and not is_free_model(model):
+            raise CouncilLLMError(f"{model} is not a free model; AI Council only uses free models here.")
+        other = copy.copy(self)
+        other.model = model
+        other.attempts = attempts or self.attempts
+        return other
+
+    def pick_model(self, preferences: Iterable[str], *, avoid: Iterable[str] = ()) -> Optional[str]:
+        """The first of ``preferences`` that OpenRouter lists today, skipping ``avoid``. Free
+        models come and go, so this reads the public model list (no request quota used)."""
+        try:
+            listed = {m.get("id") for m in self._model_list()}
+        except (CouncilLLMError, httpx.HTTPError):
+            return None
+        skip = set(avoid)
+        return next((m for m in preferences if m in listed and m not in skip and is_free_model(m)), None)
 
     def list_models(self) -> list[str]:
         """Free models, those that support strict JSON-schema output first."""
@@ -228,7 +270,7 @@ class OpenRouterLLM:
         return content
 
     def _post(self, where: str, body: dict) -> dict:
-        for attempt in range(1, ATTEMPTS + 1):
+        for attempt in range(1, self.attempts + 1):
             if self.rate_limiter is not None:
                 waited = self.rate_limiter.acquire()
                 if waited > 1:
@@ -240,7 +282,7 @@ class OpenRouterLLM:
                     f"{where}: OpenRouter did not answer within {REQUEST_TIMEOUT_S}s; the free model may be overloaded."
                 ) from e
             except httpx.TransportError as e:
-                if attempt < ATTEMPTS:
+                if attempt < self.attempts:
                     time.sleep(_backoff(attempt))
                     continue
                 raise CouncilLLMError(f"{where}: could not reach OpenRouter ({e}).") from e
@@ -256,35 +298,49 @@ class OpenRouterLLM:
                 wait = _rate_limit_wait(resp)
                 if _daily_limit(message) or (wait is not None and wait > MAX_RATE_LIMIT_WAIT_S):
                     raise CouncilLLMError(
-                        f"{where}: OpenRouter's free-model quota is used up for today ({message}). "
-                        "It resets daily; try again later or use another provider.",
+                        f"{where}: the free OpenRouter requests for today are used up ({message}). "
+                        f"They reset at midnight UTC, in {until_reset()}. Until then you can replay saved sessions for free.",
                         quota_exhausted=True,
                     )
-                if attempt < ATTEMPTS:
+                if attempt < self.attempts:
                     delay = min((wait if wait is not None else _backoff(attempt)) + 1.0, MAX_RATE_LIMIT_WAIT_S)
                     log.info("%s: rate-limited by OpenRouter, retrying in %.0fs (attempt %d)", where, delay, attempt)
                     time.sleep(delay)
                     continue
             elif status in (408, 502, 503, 504) or status >= 500:
-                if attempt < ATTEMPTS:
+                if attempt < self.attempts:
                     log.info("%s: OpenRouter error %d, retrying (attempt %d)", where, status, attempt)
                     time.sleep(_backoff(attempt))
                     continue
             raise CouncilLLMError(f"{where}: OpenRouter error {status}: {message}{_hint(status, message)}")
-        raise CouncilLLMError(f"{where}: gave up after {ATTEMPTS} attempts.")
+        raise CouncilLLMError(f"{where}: gave up after {self.attempts} attempts.")
+
+
+_THINKING = re.compile(r"<think(?:ing)?>.*?</think(?:ing)?>", re.DOTALL | re.IGNORECASE)
 
 
 def extract_json(text: str) -> str:
-    """The JSON object in a reply, tolerating code fences or a sentence around it."""
-    text = text.strip()
-    fenced = re.match(r"^```(?:json)?\s*(.*?)\s*```$", text, re.DOTALL)
+    """The JSON object in a reply, tolerating code fences, a sentence around it, or a
+    reasoning model's <think> block (which may itself contain braces) before it."""
+    text = _THINKING.sub("", text).strip()
+    fenced = re.search(r"```(?:json)?\s*(\{.*\})\s*```", text, re.DOTALL)
     if fenced:
         text = fenced.group(1)
-    if not text.startswith("{"):
-        start, end = text.find("{"), text.rfind("}")
-        if start != -1 and end > start:
-            text = text[start : end + 1]
-    return text
+    # The longest piece of the reply that parses as a JSON object.
+    decoder, best, i = json.JSONDecoder(), "", text.find("{")
+    while i != -1:
+        try:
+            obj, end = decoder.raw_decode(text, i)
+        except ValueError:
+            i = text.find("{", i + 1)
+            continue
+        if isinstance(obj, dict) and end - i > len(best):
+            best = text[i:end]
+        i = text.find("{", end)
+    if best:
+        return best
+    start, end = text.find("{"), text.rfind("}")
+    return text[start : end + 1] if start != -1 and end > start else text
 
 
 def _json_or_empty(resp: httpx.Response) -> dict:

@@ -11,8 +11,8 @@ from fastapi.testclient import TestClient
 
 from ai_council import CouncilConfig, run_council
 from ai_council.eval import EvalStore, grade_outputs, run_eval
-from ai_council.llm import OpenRouterLLM
-from ai_council.web.server import create_app
+from ai_council.llm import DEFAULT_OPENROUTER_MODEL, OpenRouterLLM
+from ai_council.web.server import create_app, default_grader, default_member_models
 from conftest import ScriptedLLM
 from test_eval import SCENARIO
 
@@ -33,7 +33,7 @@ def test_live_session_streams_every_step_and_is_saved(tmp_path):
     app, _ = scripted_app(tmp_path)
     client = TestClient(app)
 
-    run_id = client.post("/api/runs", json={"question": "Should I launch?", "rounds": 1}).json()["id"]
+    run_id = client.post("/api/runs", json={"question": "Should I launch?", "rounds": 1, "compare": False}).json()["id"]
     stream = events(client, f"/api/runs/{run_id}/events")
 
     types = [e["type"] for e in stream]
@@ -48,6 +48,40 @@ def test_live_session_streams_every_step_and_is_saved(tmp_path):
     assert saved in [s["name"] for s in client.get("/api/saved").json()]
 
 
+
+def test_live_session_is_graded_against_a_single_ai_and_the_grading_replays(tmp_path):
+    app, llm = scripted_app(tmp_path)
+    client = TestClient(app)
+
+    run_id = client.post("/api/runs", json={"question": "Should I launch?", "rounds": 1}).json()["id"]
+    stream = events(client, f"/api/runs/{run_id}/events")
+
+    # The council finishes first; the grading of both answers follows.
+    types = [e["type"] for e in stream]
+    assert types.index("done") < len(types) - 1 and types[-1] == "compare"
+    final = stream[-1]["comparison"]
+    assert final["stage"] == "done" and final["error"] is None
+    assert set(final["answers"]) == set(final["grades"]) == {"single", "council", "council_before"}
+    assert final["reference"]["must_consider"] == ["demand", "cost", "a cheap test first"]
+    # The single AI answers three times; its most common verdict is graded.
+    assert final["costs"]["single"]["requests"] == 3 and len(final["single_votes"]) == 3
+    grading_nodes = ("single", "reference", "grade", "pairwise", "judge_before_debate")
+    assert final["costs"]["council"]["requests"] == len([c for c in llm.calls if c.node not in grading_nodes])
+    # The checklist is written from the question alone, never from either answer.
+    (reference_call,) = llm.by_node("reference")
+    assert "THESIS-OF" not in reference_call.prompt and "Do not do it yet." not in reference_call.prompt
+    # The Judge also rules on the opening statements alone, without the debate.
+    (before_call,) = llm.by_node("judge_before_debate")
+    (after_call,) = llm.by_node("judge")
+    assert "<debate_transcript>" in after_call.prompt and "<debate_transcript>" not in before_call.prompt
+    assert "THESIS-OF-optimist" in before_call.prompt and "revised thesis" not in before_call.prompt
+    assert len(llm.by_node("grade")) == 3 and len(llm.by_node("pairwise")) == 2
+    assert len(final["calls"]) == 10  # LIVE_EXTRA_CALLS
+
+    saved = next(e for e in stream if e["type"] == "done")["saved_as"]
+    replay = events(client, f"/api/saved/{saved}/events")
+    assert replay[-1]["type"] == "compare" and replay[-1]["comparison"]["stage"] == "done"
+
 def test_only_one_live_session_at_a_time(tmp_path):
     release = threading.Event()
 
@@ -58,7 +92,7 @@ def test_only_one_live_session_at_a_time(tmp_path):
 
     app, _ = scripted_app(tmp_path, Slow())
     client = TestClient(app)
-    first = client.post("/api/runs", json={"question": "Should I launch?", "rounds": 0})
+    first = client.post("/api/runs", json={"question": "Should I launch?", "rounds": 0, "compare": False})
     assert first.status_code == 200
     assert client.post("/api/runs", json={"question": "Another?", "rounds": 0}).status_code == 409
     assert client.get("/api/status").json()["busy"] is True
@@ -111,6 +145,13 @@ def test_evaluation_endpoint_summarises_a_stored_eval(tmp_path):
     assert set(data["summary"]["arms"]) == {"single", "council_no_debate"}
     (row,) = data["scenarios"]
     assert row["id"] == "t1" and set(row["arms"]) == {"single", "council_no_debate"}
+    # The page explains the grading with this scenario's own checklist: one mark per item, per system.
+    assert row["checklist"] == SCENARIO.must_consider
+    assert all(len(g["coverage"]) == len(SCENARIO.must_consider) for g in row["arms"].values())
+    # ...and each system's own answer, to read side by side.
+    assert set(row["answers"]) == {"single", "council_no_debate"}
+    assert row["answers"]["single"]["requests"] == 1 and row["answers"]["single"]["recommendation"]
+    assert data["models"]["grader"] == ["scripted"]
 
 
 def test_live_session_is_refused_when_the_free_quota_cannot_cover_it(tmp_path):
@@ -122,7 +163,9 @@ def test_live_session_is_refused_when_the_free_quota_cannot_cover_it(tmp_path):
     llm = OpenRouterLLM("some/model:free", api_key="k", http_client=httpx.Client(transport=httpx.MockTransport(handler)))
     app = create_app(tmp_path, llm_factory=lambda keys: (llm, None), replay_speed=0, samples_dir=None)
     response = TestClient(app).post("/api/runs", json={"question": "Should I launch?", "rounds": 1})
-    assert response.status_code == 429 and "Only 5 free" in response.json()["detail"]
+    detail = response.json()["detail"]
+    assert response.status_code == 429 and "5 left, and this session needs up to" in detail
+    assert "reset at midnight UTC, in " in detail and "replay a saved session" in detail
 
 
 def test_page_and_status_are_served(tmp_path):
@@ -204,3 +247,132 @@ def test_the_page_allows_at_most_one_debate_round(tmp_path):
     app, llm = scripted_app(tmp_path)
     response = TestClient(app).post("/api/runs", json={"question": "Should I launch?", "rounds": 2})
     assert response.status_code == 422 and llm.calls == []
+
+
+def test_a_member_whose_model_fails_is_shown_as_absent_and_the_session_finishes(tmp_path):
+    class CustomerFails(ScriptedLLM):
+        def generate(self, **kw):
+            if kw.get("agent_id") == "customer" and kw["node"] == "opening_statement":
+                from ai_council import CouncilLLMError
+                raise CouncilLLMError("provider error")
+            return super().generate(**kw)
+
+    app, _ = scripted_app(tmp_path, CustomerFails())
+    client = TestClient(app)
+    run_id = client.post("/api/runs", json={"question": "Should I launch?", "rounds": 1, "compare": False}).json()["id"]
+    stream = events(client, f"/api/runs/{run_id}/events")
+
+    types = [e["type"] for e in stream]
+    assert types[-1] == "done" and types.index("absent") < types.index("round_closed")
+    (absent,) = [e["absence"] for e in stream if e["type"] == "absent"]
+    assert (absent["agent_id"], absent["step"]) == ("customer", "opening")
+
+    replay = events(client, f"/api/saved/{stream[-1]['saved_as']}/events")
+    assert [e["absence"]["agent_id"] for e in replay if e["type"] == "absent"] == ["customer"]
+
+
+def test_members_can_run_on_their_own_models(tmp_path):
+    other = ScriptedLLM()
+    other.model = "other/model:free"
+    app, _ = scripted_app(tmp_path, members_factory=lambda keys, llm: {"skeptic": other})
+    client = TestClient(app)
+
+    run_id = client.post("/api/runs", json={"question": "Should I launch?", "rounds": 1, "compare": False}).json()["id"]
+    stream = events(client, f"/api/runs/{run_id}/events")
+    assert stream[0]["member_models"] == {"skeptic": ["other/model:free"]}
+    assert stream[0]["models"] == ["other/model:free", "scripted"]
+    openings = {e["assessment"]["agent_id"]: e["assessment"]["model"] for e in stream if e["type"] == "position" and e["assessment"]["round"] == 0}
+    assert openings["skeptic"] == "other/model:free" and openings["optimist"] == "scripted"
+
+    replay = events(client, f"/api/saved/{stream[-1]['saved_as']}/events")
+    assert replay[0]["member_models"]["skeptic"] == ["other/model:free"]
+
+    # Unticked, every member uses the main model.
+    run_id = client.post("/api/runs", json={"question": "Should I launch?", "rounds": 0, "compare": False, "mix_models": False}).json()["id"]
+    assert events(client, f"/api/runs/{run_id}/events")[0]["member_models"] == {}
+
+
+def openrouter_listing(listed: list[str]) -> OpenRouterLLM:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/models"):
+            return httpx.Response(200, json={"data": [{"id": m} for m in listed]})
+        raise AssertionError("no model calls should be made")
+
+    return OpenRouterLLM("nvidia/nemotron-3.5-super-vl:free", api_key="k", http_client=httpx.Client(transport=httpx.MockTransport(handler)))
+
+
+def test_mixed_models_and_the_grader_are_picked_from_todays_free_list():
+    llm = openrouter_listing(
+        ["nvidia/nemotron-3.5-super-vl:free", "z-ai/glm-5.3:free", "google/gemma-4-26b-a4b-it:free", "recursive/flint-v1.1:free"]
+    )
+    members = default_member_models({}, llm)
+    # The Optimist and the Economist get a later choice; the Customer's model is not listed
+    # today, so it keeps the main one.
+    assert {k: m.model for k, m in members.items()} == {
+        "optimist": "google/gemma-4-26b-a4b-it:free",
+        "skeptic": "z-ai/glm-5.3:free",
+        "economist": "recursive/flint-v1.1:free",
+    }
+    assert members["skeptic"].rate_limiter is llm.rate_limiter
+    grader = default_grader({}, llm)
+    assert grader.model == "z-ai/glm-5.3:free" and grader.rate_limiter is llm.rate_limiter
+
+
+def test_no_two_members_and_no_member_and_the_judge_share_a_model():
+    from ai_council.config import MIXED_MEMBER_MODELS
+
+    firsts = [models[0] for models in MIXED_MEMBER_MODELS.values()]
+    assert len(set(firsts)) == len(firsts) and DEFAULT_OPENROUTER_MODEL not in firsts
+
+    # Flint is not listed and the Optimist already has the Economist's last choice,
+    # so the Economist keeps the main model rather than sharing the Optimist's.
+    llm = openrouter_listing(["nvidia/nemotron-3.5-super-vl:free", "google/gemma-4-26b-a4b-it:free"])
+    assert {k: m.model for k, m in default_member_models({}, llm).items()} == {"optimist": "google/gemma-4-26b-a4b-it:free"}
+
+    # When it is listed, the Economist gets the strongest free model, which is not the Judge's.
+    llm = openrouter_listing(["nvidia/nemotron-3.5-super-vl:free", "nvidia/nemotron-3-ultra-550b-a55b:free", "recursive/flint-v1.1:free"])
+    assert default_member_models({}, llm)["economist"].model == "nvidia/nemotron-3-ultra-550b-a55b:free"
+
+
+def test_status_shows_which_model_each_member_will_use(tmp_path):
+    from ai_council import CouncilLLMError
+
+    def no_key(keys):
+        raise CouncilLLMError("no key")
+
+    app = create_app(tmp_path, llm_factory=no_key, replay_speed=0, samples_dir=None)
+    status = TestClient(app).get("/api/status").json()
+    assert status["model"] is None and status["main_model"] == "nvidia/nemotron-3.5-super-vl:free"
+    assert status["mix_plan"]["skeptic"] == "z-ai/glm-5.3:free" and set(status["mix_plan"]) == {"optimist", "skeptic", "economist", "customer"}
+
+    # With a key, the plan is what OpenRouter lists today.
+    other = ScriptedLLM()
+    other.model = "other/model:free"
+    app, _ = scripted_app(tmp_path, members_factory=lambda keys, llm: {"customer": other})
+    status = TestClient(app).get("/api/status").json()
+    assert status["can_mix"] is False and "mix_plan" not in status  # the scripted model is not OpenRouter
+
+
+
+def test_without_a_debate_there_is_no_before_and_after(tmp_path):
+    app, llm = scripted_app(tmp_path)
+    client = TestClient(app)
+    run_id = client.post("/api/runs", json={"question": "Should I launch?", "rounds": 0}).json()["id"]
+    final = events(client, f"/api/runs/{run_id}/events")[-1]["comparison"]
+    assert set(final["grades"]) == {"single", "council"} and not llm.by_node("judge_before_debate")
+
+
+@pytest.mark.parametrize(
+    ("votes", "picked"),
+    [
+        (["no_go", "no_go", "go"], "no_go"),  # the most common verdict
+        (["go", "conditional_go", "no_go"], "conditional_go"),  # all differ: the middle one
+        (["go", "no_go", "insufficient_information"], "insufficient_information"),
+        (["go"], "go"),  # only one try came back
+    ],
+)
+def test_the_single_ais_verdict_is_its_most_common_one(votes, picked):
+    from ai_council.eval.live import pick_verdict
+    from ai_council.schemas import VerdictLabel
+
+    assert pick_verdict([VerdictLabel(v) for v in votes]) == VerdictLabel(picked)

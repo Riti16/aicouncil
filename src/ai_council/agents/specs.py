@@ -61,7 +61,7 @@ SKEPTIC = AgentSpec(
         "Hidden assumptions, and which of them carry the most weight.",
         "Base rates: how often do comparable decisions or ventures succeed?",
         "Failure modes and second-order effects, including what happens if it half-works.",
-        "Survivorship bias, motivated reasoning and evidence that is being ignored.",
+        "Judging by the success stories while ignoring the failures, believing what one hopes, and evidence being ignored.",
     ),
     discipline=(
         "Doubt has to be specific. Name the failure mechanism and how likely it is; generic caution adds "
@@ -84,8 +84,8 @@ ECONOMIST = AgentSpec(
         "and the opportunity cost against the alternatives."
     ),
     lens=(
-        "Unit economics: price, gross margin, acquisition cost, retention, payback period.",
-        "Bottom-up market sizing rather than top-down headline numbers.",
+        "The money per customer: price, margin, cost to win a customer, how long they stay, time to earn back costs.",
+        "Market size counted up from real customers, not from headline numbers.",
         "The full cost structure, including costs that are easy to miss (for AI products, inference cost per user).",
         "Sensitivity: the two or three variables the outcome hinges on, and the break-even point.",
     ),
@@ -109,25 +109,29 @@ CUSTOMER = AgentSpec(
     title="User Advocate",
     claim_prefix="CUS",
     objective=(
-        "Speak for the people who would have to buy, use or live with the outcome: do they need it, "
-        "would they pay for it, and would they still be using it three months later?"
+        "Speak for the people who would buy, use or live with the outcome, from their side: what their "
+        "days would actually be like, whether they need it, and whether they would still choose it three "
+        "months later."
     ),
     lens=(
-        "How painful and how frequent the problem is for a specific user segment.",
-        "What they use today instead, and what it would cost them to switch.",
-        "Willingness to pay: revealed behaviour, not stated interest.",
-        "Retention and habit: what brings them back after the novelty fades, and what makes them churn.",
+        "Who lives with the outcome day to day, and what changes for them in practice.",
+        "What they use or do today instead, and what switching would cost them in time, effort and habit.",
+        "What people actually do, not what they say: past choices, real usage, who stays and who leaves.",
+        "What keeps them happy after the first few months, and what makes them give up or leave.",
     ),
     discipline=(
-        "Reason from concrete user segments and how they actually behave, not from what the decision-maker "
-        "hopes they will do. Distinguish what people say from what they do."
+        "Stay on the experience of the people affected. The Economist covers the money and the Skeptic the "
+        "odds of failure: add what neither can see from a spreadsheet, such as time, stress, trust, "
+        "convenience and habit. That can cut for the decision as well as against it. Tell apart what people "
+        "say from what they do."
     ),
     non_commercial_hint=(
-        "For a personal or non-commercial decision, speak for the people most affected by the outcome."
+        "For a personal decision, speak for the person deciding and the people around them as they would "
+        "live it day to day: time, stress, energy, family, learning and satisfaction, rather than money."
     ),
     challenge_duty=(
-        "Challenge claims about what users want, will pay for, or will keep doing, especially ones based "
-        "on stated interest or on what the decision-maker hopes rather than observed behaviour."
+        "Challenge claims about how people will feel, behave or cope, especially ones based on what someone "
+        "hopes or says rather than on what people actually do."
     ),
 )
 

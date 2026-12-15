@@ -3,7 +3,7 @@
     ai-council eval scenarios
     ai-council eval plan   --name pilot --scenarios s04-germany-survey,s06-supplier-prepay
     ai-council eval run    --name pilot --scenarios s04-germany-survey,s06-supplier-prepay
-    ai-council eval grade  --name pilot --grader-provider openrouter --grader-model baidu/ernie-5.5-flash-preview:free
+    ai-council eval grade  --name pilot --grader-provider openrouter --grader-model z-ai/glm-5.3:free
     ai-council eval report --name pilot
     ai-council eval review-export --name pilot
     ai-council eval review-import --name pilot

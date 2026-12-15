@@ -182,7 +182,7 @@ def test_exhausted_daily_quota_fails_at_once(monkeypatch, response):
     monkeypatch.setattr("ai_council.llm.openrouter.time.sleep", lambda s: pytest.fail("should not wait"))
     llm, server = make_llm("strict/model:free", response)
 
-    with pytest.raises(CouncilLLMError, match="quota is used up") as info:
+    with pytest.raises(CouncilLLMError, match="used up.*reset at midnight UTC, in ") as info:
         generate(llm)
     assert info.value.quota_exhausted and len(server.chat_requests) == 1
 
@@ -249,3 +249,46 @@ def test_judge_can_use_its_own_model():
     run_council("Should I launch?", llm=members, judge_llm=judge, config=CouncilConfig(max_rounds=0))
     assert [c.node for c in judge.calls] == ["judge"]
     assert "judge" not in [c.node for c in members.calls]
+
+
+def test_free_requests_reset_at_midnight_utc():
+    from datetime import datetime, timezone
+
+    from ai_council.llm import free_quota_reset, until_reset
+
+    now = datetime(2026, 12, 15, 17, 48, 30, tzinfo=timezone.utc)
+    assert free_quota_reset(now) == datetime(2026, 12, 16, tzinfo=timezone.utc)
+    assert until_reset(now) == "6 h 12 min"
+    assert until_reset(datetime(2026, 12, 15, 23, 59, 30, tzinfo=timezone.utc)) == "1 min"
+
+
+def test_only_free_models_are_picked_or_allowed():
+    from ai_council.config import MIXED_MEMBER_MODELS
+    from ai_council.eval.live import GRADER_MODELS
+    from ai_council.llm import is_free_model
+
+    assert all(is_free_model(m) for models in MIXED_MEMBER_MODELS.values() for m in models)
+    assert all(is_free_model(m) for m in GRADER_MODELS)
+
+    llm, _ = make_llm("strict/model:free", completion("{}"))
+    llm._models = [{"id": "paid/model"}, {"id": "other/model:free"}]
+    assert llm.pick_model(["paid/model", "other/model:free"]) == "other/model:free"
+    with pytest.raises(CouncilLLMError, match="not a free model"):
+        llm.with_model("paid/model")
+    assert llm.with_model("other/model:free", attempts=2).attempts == 2 and llm.attempts == 5
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        '{"a": {"b": 2}}',
+        'Here is my answer:\n```json\n{"a": {"b": 2}}\n```\nHope it helps.',
+        '<think>Cost is {price} times {units}, so {"a": 1} is wrong.</think>\n{"a": {"b": 2}}',
+        'I worked out {x}. Final answer: {"a": {"b": 2}} as asked.',
+        '{"note": "a } inside a string", "a": {"b": 2}}',
+    ],
+)
+def test_the_json_is_found_around_a_models_thinking_and_chatter(reply):
+    from ai_council.llm.openrouter import extract_json
+
+    assert json.loads(extract_json(reply))["a"] == {"b": 2}

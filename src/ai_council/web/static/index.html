@@ -10,7 +10,7 @@
   <header class="topbar">
     <div class="brand">
       <span class="brand-mark" aria-hidden="true">
-        <svg viewBox="0 0 24 24" width="22" height="22"><circle cx="12" cy="5" r="2.6"/><circle cx="5" cy="12" r="2.6"/><circle cx="19" cy="12" r="2.6"/><circle cx="12" cy="19" r="2.6"/><circle cx="12" cy="12" r="1.6" class="core"/></svg>
+        <svg viewBox="0 0 24 24" width="22" height="22"><circle cx="12" cy="5" r="2.6" class="m1"/><circle cx="5" cy="12" r="2.6" class="m2"/><circle cx="19" cy="12" r="2.6" class="m3"/><circle cx="12" cy="19" r="2.6" class="m4"/><circle cx="12" cy="12" r="1.8" class="core"/></svg>
       </span>
       <span class="brand-name">AI Council</span>
     </div>
@@ -26,52 +26,92 @@
   </header>
 
   <main>
-    <!-- ===================== Council tab ===================== -->
-    <section id="keys-card" class="card keys" hidden>
-      <h2 class="card-title">Connect a free AI model</h2>
-      <p class="small">To run live sessions, paste an <b>OpenRouter</b> key: create a free account at
-        <a href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer">openrouter.ai/keys</a> and click <b>Create Key</b>.
-        Free models allow about 50 requests a day, roughly 3 council sessions. A <b>Gemini</b> key from
-        <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">aistudio.google.com/apikey</a> is optional and adds web research.</p>
-      <p class="small muted">Keys stay on this computer: the local server holds them in memory until you stop it. They are never saved to disk or shown again.
-        You can still replay the sample session without any key.</p>
-      <form id="key-form" class="key-form">
-        <select id="key-provider" aria-label="Which service the key is for">
-          <option value="openrouter">OpenRouter (runs the council)</option>
-          <option value="gemini">Gemini (web research, optional)</option>
-        </select>
-        <input type="password" id="key-input" autocomplete="off" spellcheck="false" placeholder="Paste your key" aria-label="API key" required minlength="8">
-        <button type="submit" class="primary" id="key-save">Save key</button>
-      </form>
-      <div id="key-message" class="small" role="status"></div>
-      <ul id="key-list" class="key-list small"></ul>
+    <!-- ===================== Hero: what this is, in one look ===================== -->
+    <section id="hero" class="hero">
+      <p class="hero-eyebrow"><span class="pulse-dot"></span>Free AI models · runs on your computer</p>
+      <h1 class="hero-title">Four AIs argue.<br><span class="hero-accent">You make the call.</span></h1>
+      <p class="hero-sub">Ask about a hard decision. An Optimist, a Skeptic, an Economist and a Customer, each on a different AI model,
+        challenge each other's claims. Code checks the numbers. A Judge weighs what held up and gives a verdict. The decision stays yours.</p>
+      <ol class="steps" aria-label="How it works">
+        <li><span class="step-n">1</span><span><b>Ask</b> a decision, with any numbers you have</span></li>
+        <li><span class="step-n">2</span><span><b>They argue:</b> opening statements, then each challenges the others</span></li>
+        <li><span class="step-n">3</span><span><b>The Judge rules</b> on the claims that held up. You decide.</span></li>
+      </ol>
     </section>
 
+    <!-- ===================== Council tab ===================== -->
     <section id="tab-council" class="tab-panel">
-      <div class="ask card">
+      <!-- API keys: only needed to run the council, so it lives in this tab -->
+      <section id="keys-card" class="card keys" hidden>
+        <div class="keys-head">
+          <h2 class="card-title">Connect a free AI model</h2>
+          <span class="muted small">Takes a minute, costs nothing</span>
+        </div>
+        <ol class="key-steps">
+          <li>Create a free account at <a href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer">openrouter.ai/keys</a> and click <b>Create Key</b>.</li>
+          <li>Paste the key below. This <b>OpenRouter</b> key runs the council.</li>
+          <li><span class="muted">Optional:</span> a <b>Gemini</b> key from <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">aistudio.google.com/apikey</a> adds web research.</li>
+        </ol>
+        <form id="key-form" class="key-form">
+          <select id="key-provider" aria-label="Which service the key is for">
+            <option value="openrouter">OpenRouter (runs the council)</option>
+            <option value="gemini">Gemini (web research, optional)</option>
+          </select>
+          <input type="password" id="key-input" autocomplete="off" spellcheck="false" placeholder="Paste your key" aria-label="API key" required minlength="8">
+          <button type="submit" class="primary" id="key-save">Save key</button>
+        </form>
+        <div id="key-message" class="small" role="status"></div>
+        <ul id="key-list" class="key-list small"></ul>
+        <div class="keys-notes small">
+          <p><b>Free limits:</b> about 50 requests a day, which is 2 council sessions with grading or 3 without.</p>
+          <p><b>Keys stay on this computer:</b> the local server holds them in memory until you stop it. They are never saved to disk or shown again.</p>
+          <p>No key? You can still replay the sample session.</p>
+        </div>
+      </section>
+
+      <div class="ask card" id="ask-card">
+        <div class="compact-row">
+          <span class="muted">Ask the council something else, or replay a past session.</span>
+          <button type="button" id="new-question" class="secondary">New question</button>
+        </div>
         <form id="ask-form">
-          <label for="question" class="label">What should the council decide?</label>
+          <label for="question" class="ask-title">What should the council decide?</label>
+          <p class="ask-sub muted">Four AI specialists argue it out, code checks the numbers, and a Judge rules on the evidence.</p>
           <textarea id="question" rows="2" required minlength="3" placeholder="Should I launch a subscription-based AI productivity startup?"></textarea>
-          <details class="context-box">
+          <div class="examples" aria-label="Example questions">
+            <span class="muted small">Try an example:</span>
+            <button type="button" class="example" data-example="support">AI agent for customer support?</button>
+            <button type="button" class="example" data-example="rewrite">Rewrite the backend in Go?</button>
+            <button type="button" class="example" data-example="job">Startup offer or big-tech job?</button>
+          </div>
+          <details class="context-box" id="context-box">
             <summary>Add background (budget, market, constraints)</summary>
             <textarea id="context" rows="3" placeholder="Optional. The council treats this as information you supplied."></textarea>
           </details>
-          <div class="ask-row">
-            <label class="inline">Debate
+
+          <div class="options">
+            <label class="field">Debate
               <select id="rounds"><option value="1" selected>1 round (up to 14 requests)</option><option value="0">No debate (6 requests)</option></select>
             </label>
-            <label class="inline"><input type="checkbox" id="research" checked> Web research</label>
+            <label class="toggle" title="A Gemini key adds sources from the web; without one, the council works from what you wrote and what it knows.">
+              <input type="checkbox" id="research" checked><span>Web research</span></label>
+            <label class="toggle" id="mix-label" title="Each member runs on a different free AI model, so they don't all share one model's blind spots. The Judge stays on the main model.">
+              <input type="checkbox" id="mix-models" checked><span>Mix AI models</span></label>
+            <label class="toggle" title="A single AI answers the same question 3 times, the Judge also rules without the debate, then a separate AI grades the answers. See the Evaluation tab.">
+              <input type="checkbox" id="compare-ai" checked><span>Grade against a single AI</span></label>
+          </div>
+
+          <div id="mix-plan" class="roster" aria-label="Which AI model each member runs on"></div>
+
+          <div class="ask-foot">
             <span id="budget-note" class="muted small"></span>
-            <button type="submit" id="convene" class="primary">Convene the council</button>
+            <button type="submit" id="convene" class="primary big">Convene the council</button>
           </div>
         </form>
         <div class="replay-row">
           <span class="muted small">Or replay a past session (uses no quota):</span>
-          <select id="saved-select"><option value="">Loading…</option></select>
-          <label class="inline" title="How fast to play back the saved session">Speed
-            <select id="replay-speed"><option value="1">Normal</option><option value="3" selected>3× faster</option><option value="10">10× faster</option></select>
-          </label>
-          <button id="replay" class="secondary">Replay</button>
+          <select id="saved-select" aria-label="Saved session to replay"><option value="">Loading…</option></select>
+          <button id="replay" class="secondary">▶ Replay</button>
         </div>
       </div>
 
@@ -86,6 +126,7 @@
           <div id="progress-track" class="progress-track" role="progressbar" aria-label="Session progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
             <div id="progress-fill" class="progress-fill"></div>
           </div>
+          <div id="progress-note" class="progress-note small muted" aria-live="polite"></div>
         </div>
         <div class="session-head card">
           <div class="session-question">
@@ -93,20 +134,14 @@
             <h1 id="session-title"></h1>
             <p id="frame-statement" class="muted"></p>
           </div>
-          <ol class="stepper" id="stepper">
-            <li data-step="frame">Framing</li>
-            <li data-step="research">Research</li>
-            <li data-step="opening">Opening statements</li>
-            <li data-step="cross">Cross-examination</li>
-            <li data-step="revise">Revision</li>
-            <li data-step="judge">Judge</li>
-          </ol>
-          <div id="activity" class="activity muted small" aria-live="polite"></div>
         </div>
+
+        <section id="verdict" class="card verdict" hidden></section>
+        <div id="compare-cta" class="compare-cta" hidden></div>
 
         <div class="frame-details" id="frame-details" hidden>
           <details class="card">
-            <summary><strong>How the question was framed</strong> <span class="muted small">options, hidden assumptions, missing information</span></summary>
+            <summary><strong>How the question was framed</strong> <span class="muted small">options, assumptions, gaps</span></summary>
             <div id="frame-body" class="frame-grid"></div>
           </details>
           <details class="card" id="evidence-card">
@@ -116,18 +151,24 @@
         </div>
 
         <h2 class="section-title">The council</h2>
+        <div id="glance" class="glance" aria-live="polite"></div>
         <div id="chamber" class="chamber"></div>
 
         <section id="numbers" class="card numbers" hidden aria-live="polite"></section>
 
         <div class="two-col">
           <section class="card">
+            <h2 class="card-title">The debate</h2>
+            <p class="muted small">Who challenged whom, and how they answered.</p>
+            <div id="debate" class="debate" aria-live="polite"><p class="muted small">Challenges appear here once the members cross-examine each other.</p></div>
+          </section>
+          <section class="card">
             <h2 class="card-title">Where each member stands</h2>
-            <p class="muted small">Filled dot: where each member stands now. If a member changed its stance in the debate, a hollow dot and a line show where it started. Hover a dot for confidence.</p>
+            <p class="muted small">Filled dot: where each member stands now. A hollow dot and a line show where it started, if it changed its mind.</p>
             <div id="tracker"></div>
             <ul id="tracker-notes" class="tracker-notes small" aria-live="polite"></ul>
-            <div class="stance-key">
-              <h3>What the stances mean</h3>
+            <details class="stance-key">
+              <summary>What the stances mean</summary>
               <table>
                 <tbody>
                   <tr><th scope="row">Oppose</th><td>"Don't do it."</td></tr>
@@ -137,32 +178,76 @@
                   <tr><th scope="row">Support</th><td>"Do it."</td></tr>
                 </tbody>
               </table>
-              <p class="small muted"><b>Opening</b> is a member's stance in its first statement, before the debate. <b>Now</b> is its stance after answering the challenges. The number in brackets is its confidence in that stance, from 0 (not sure at all) to 1 (certain).</p>
-            </div>
-          </section>
-          <section class="card">
-            <h2 class="card-title">Debate floor</h2>
-            <div id="debate" class="debate" aria-live="polite"><p class="muted small">Challenges appear here once the members cross-examine each other.</p></div>
+              <p class="small muted"><b>Opening</b> is a member's stance in its first statement, before the debate. <b>Now</b> is its stance after answering the challenges. The percentage is how sure the member is of that stance.</p>
+            </details>
           </section>
         </div>
 
-        <section id="verdict" class="card verdict" hidden></section>
         <footer id="session-stats" class="stats muted small"></footer>
       </div>
+
+      <!-- ===================== What it's good for ===================== -->
+      <section id="use-cases" class="use-cases">
+        <p class="eyebrow">What it's good for</p>
+        <h2 class="uc-title">You make the decision. The council helps you see what you might miss.</h2>
+        <p class="uc-sub">A single AI answers the question as you asked it, in one voice. The council is built for decisions where that is not enough.
+          Click an example to try it.</p>
+        <div class="uc-grid">
+          <article class="uc-card">
+            <h3>A number that looks too good</h3>
+            <p>Surveys, pilots, A/B tests. Code works out the margin of error and how many people you would need, so a small or biased sample is not taken as proof.</p>
+            <button type="button" class="uc-try" data-example="germany">"85% of 40 followers said they'd buy. Expand to Germany?"</button>
+          </article>
+          <article class="uc-card">
+            <h3>A premise that might be wrong</h3>
+            <p>The Skeptic's job includes questioning how the question was asked. Every claim can be challenged, and the Judge trusts only what held up.</p>
+            <button type="button" class="uc-try" data-example="supplier">"A new supplier offers 40% off if we prepay a year. Switch?"</button>
+          </article>
+          <article class="uc-card">
+            <h3>Costs, payback, break-even</h3>
+            <p>Each member gives low, likely and high estimates. Code runs thousands of scenarios and shows the chance of making money, and which number matters most.</p>
+            <button type="button" class="uc-try" data-example="cafe">"Should our coffee shop open a second location?"</button>
+          </article>
+          <article class="uc-card">
+            <h3>Sides that pull against each other</h3>
+            <p>Upside, risk, money and the people affected each get a member who must argue for them, so no side gets skipped.</p>
+            <button type="button" class="uc-try" data-example="support">"Replace our support team with an AI agent?"</button>
+          </article>
+          <article class="uc-card">
+            <h3>Big choices that are hard to undo</h3>
+            <p>You hear the strongest case against before you commit, and the verdict says what would change it.</p>
+            <button type="button" class="uc-try" data-example="job">"Leave a big-tech job for a startup?"</button>
+          </article>
+          <article class="uc-card">
+            <h3>When you need the reasoning</h3>
+            <p>See who challenged whom, who changed their mind and why, and which claims were dropped. Easy to take to a team.</p>
+            <button type="button" class="uc-try" data-example="rewrite">"Rewrite our backend from Python to Go?"</button>
+          </article>
+        </div>
+        <div class="uc-foot">
+          <p><b>Not worth it for:</b> facts, maths with one right answer, quick preferences, or anything urgent. A session uses about 14 times
+            the requests of one answer and takes a few minutes; one AI is faster and just as good there.</p>
+          <p><b>Why it can do better:</b> a model asked to check its own answer tends to agree with itself. Here each member runs on a different
+            AI model, so they do not share the same blind spots, and every claim has to survive a challenge. How much better is still being
+            measured: tick <b>Grade against a single AI</b> and see the result for your own question in the <b>Evaluation</b> tab.</p>
+        </div>
+      </section>
     </section>
 
     <!-- ===================== Evaluation tab ===================== -->
     <section id="tab-evaluation" class="tab-panel" hidden>
-      <div class="card eval-head">
-        <div>
-          <h1>Does the council decide better than one model?</h1>
-          <p class="muted">Four systems answer the same decisions; a separate model grades each answer blind against a checklist written in advance.</p>
-        </div>
-        <label class="inline">Evaluation <select id="eval-select"></select></label>
+      <div class="eval-head">
+        <h1>Does the AI Council decide better than a single AI?</h1>
+        <p class="muted">The question you just asked, answered twice: once by a single AI, once by the council. A separate AI grades both answers against a checklist it wrote before either answer existed.</p>
       </div>
       <div id="eval-body"></div>
     </section>
   </main>
+
+  <footer class="site-footer">
+    <span>A side project, made for the fun of it. Free AI models only, no ads, not a business. The decision is always yours.</span>
+    <a href="https://github.com/Riti16/aicouncil" target="_blank" rel="noopener noreferrer">Code on GitHub</a>
+  </footer>
 
   <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
   <script type="module" src="/static/app.js"></script>

@@ -4,11 +4,13 @@ model cannot invent a claim id, cite evidence that does not exist, or challenge 
 
 from __future__ import annotations
 
+import logging
 from typing import Iterable, Optional
 
 from .. import prompts
 from ..llm import CouncilLLMError, LLMClient
 from ..schemas import (
+    Absence,
     AgentAssessment,
     AssessmentOutput,
     Challenge,
@@ -18,13 +20,22 @@ from ..schemas import (
     FrameOutput,
     LLMCall,
     ProblemFrame,
+    RevisionFollowUp,
     RevisionOutput,
     Verdict,
+    _clamp01,
+    is_placeholder,
 )
 from .specs import AgentSpec
 
+log = logging.getLogger(__name__)
+
 MAX_EVIDENCE_ITEMS = 15
 MAX_CHALLENGES_PER_MEMBER = 3
+# Members tend to pile onto whoever disagrees with them, which leaves the majority's own
+# claims untested and buries one member in challenges it then answers badly. One challenger
+# may aim at most this many challenges at one member, so nobody faces more than three.
+MAX_CHALLENGES_PER_TARGET = 1
 
 
 def model_variables(frame: ProblemFrame) -> set[str]:
@@ -90,16 +101,33 @@ class Researcher:
 
 
 class CouncilMember:
-    def __init__(self, spec: AgentSpec, llm: LLMClient, effort: str) -> None:
+    """One council member. ``llm`` is its own model; ``fallback`` (the main model) takes over
+    for the rest of the session if that model fails."""
+
+    def __init__(self, spec: AgentSpec, llm: LLMClient, effort: str, *, fallback: Optional[LLMClient] = None) -> None:
         self.spec = spec
         self.llm = llm
+        self.fallback = fallback
         self.effort = effort
         self.system_prompt = prompts.member_system_prompt(spec)
+
+    def _generate(self, **kw):
+        try:
+            return self.llm.generate(**kw)
+        except CouncilLLMError as e:
+            if e.quota_exhausted or self.fallback is None or self.fallback is self.llm:
+                raise
+            log.warning(
+                "%s: %s failed (%s); using %s for the rest of the session",
+                self.spec.name, getattr(self.llm, "model", "its model"), e, getattr(self.fallback, "model", "the main model"),
+            )
+            self.llm = self.fallback
+            return self.llm.generate(**kw)
 
     def opening_statement(
         self, question: str, context: Optional[str], frame: ProblemFrame, evidence: list[Evidence]
     ) -> tuple[AgentAssessment, LLMCall]:
-        result = self.llm.generate(
+        result = self._generate(
             system=self.system_prompt,
             prompt=prompts.opening_statement_prompt(question, context, frame, evidence),
             schema=AssessmentOutput,
@@ -115,7 +143,7 @@ class CouncilMember:
             evidence_ids={e.id for e in evidence},
             user_context_given=bool(context and context.strip()),
             variables=model_variables(frame),
-        )
+        ).model_copy(update={"model": result.call.model})
         return assessment, result.call
 
     def cross_examine(
@@ -128,7 +156,7 @@ class CouncilMember:
         others: list[AgentAssessment],
         names: dict[str, str],
     ) -> tuple[list[Challenge], LLMCall]:
-        result = self.llm.generate(
+        result = self._generate(
             system=self.system_prompt,
             prompt=prompts.cross_examination_prompt(
                 question, context, frame, evidence, own, others, self.spec.challenge_duty, names
@@ -145,6 +173,8 @@ class CouncilMember:
         for draft in result.output.challenges:
             target_agent = owner_of.get(draft.target_claim_id)
             if target_agent is None:  # own claim, withdrawn claim, or an id that does not exist
+                continue
+            if sum(c.target_agent == target_agent for c in challenges) == MAX_CHALLENGES_PER_TARGET:
                 continue
             data = draft.model_dump()
             data["evidence_ids"] = [e for e in dict.fromkeys(draft.evidence_ids) if e in valid_evidence]
@@ -170,11 +200,11 @@ class CouncilMember:
         own: AgentAssessment,
         challenges: list[Challenge],
         names: dict[str, str],
-    ) -> tuple[AgentAssessment, list[ChallengeResponse], Optional[LLMCall]]:
+    ) -> tuple[AgentAssessment, list[ChallengeResponse], list[LLMCall]]:
         round_no = own.round + 1
         if not challenges:
-            return own.carried_forward(round_no), [], None
-        result = self.llm.generate(
+            return own.carried_forward(round_no), [], []
+        result = self._generate(
             system=self.system_prompt,
             prompt=prompts.revision_prompt(question, context, frame, evidence, own, challenges, names),
             schema=RevisionOutput,
@@ -182,21 +212,62 @@ class CouncilMember:
             node="respond_and_revise",
             agent_id=self.spec.id,
         )
+        calls = [result.call]
+        rev = result.output
         challenge_ids = {c.id for c in challenges}
         responses: dict[str, ChallengeResponse] = {}
-        for r in result.output.responses:
-            if r.challenge_id in challenge_ids and r.challenge_id not in responses:
-                responses[r.challenge_id] = ChallengeResponse(responder=self.spec.id, round=round_no, **r.model_dump())
+
+        def take(replies) -> None:
+            for r in replies:
+                if r.challenge_id in challenge_ids and r.challenge_id not in responses and not is_placeholder(r.reasoning):
+                    responses[r.challenge_id] = ChallengeResponse(responder=self.spec.id, round=round_no, **r.model_dump())
+
+        take(rev.responses)
+        # Free models sometimes skip challenges or fill the position with "...". Ask once for
+        # what is missing (one more request, only when needed); anything still missing keeps
+        # the member's earlier words.
+        unanswered = [c for c in challenges if c.id not in responses]
+        position_missing = is_placeholder(rev.thesis) or is_placeholder(rev.recommendation)
+        if unanswered or position_missing:
+            try:
+                follow = self._generate(
+                    system=self.system_prompt,
+                    prompt=prompts.follow_up_prompt(
+                        question, context, frame, evidence, own, challenges, unanswered, position_missing, names
+                    ),
+                    schema=RevisionFollowUp,
+                    effort=self.effort,
+                    node="follow_up",
+                    agent_id=self.spec.id,
+                )
+            except CouncilLLMError as e:
+                if e.quota_exhausted:
+                    raise
+                log.warning("%s: follow-up failed, keeping the first reply: %s", self.spec.name, e)
+            else:
+                calls.append(follow.call)
+                more = follow.output
+                take(more.responses)
+                if position_missing and not is_placeholder(more.recommendation):
+                    rev = rev.model_copy(update={
+                        "thesis": more.thesis,
+                        "recommendation": more.recommendation,
+                        "stance": more.stance,
+                        "confidence": more.confidence,
+                        "revision_note": more.revision_note,
+                        "persuaded_by": [*rev.persuaded_by, *more.persuaded_by],
+                    })
         revised = own.revise(
-            result.output,
+            rev,
             round=round_no,
             claim_prefix=self.spec.claim_prefix,
             challenge_ids=challenge_ids,
             evidence_ids={e.id for e in evidence},
             user_context_given=bool(context and context.strip()),
             variables=model_variables(frame),
-        )
-        return revised, list(responses.values()), result.call
+        ).model_copy(update={"model": calls[-1].model})
+        order = {c.id: i for i, c in enumerate(challenges)}
+        return revised, sorted(responses.values(), key=lambda r: order[r.challenge_id]), calls
 
 
 class Judge:
@@ -218,15 +289,17 @@ class Judge:
         challenges: list[Challenge],
         responses: list[ChallengeResponse],
         research_note: Optional[str] = None,
+        absences: Iterable[Absence] = (),
     ) -> tuple[Verdict, LLMCall]:
         result = self.llm.generate(
             system=self.system_prompt,
             prompt=prompts.judge_prompt(
-                question, context, frame, evidence, assessments, challenges, responses, self.members, research_note
+                question, context, frame, evidence, assessments, challenges, responses, self.members, research_note,
+                absences,
             ),
             schema=Verdict,
             effort=self.effort,
             node=self.node,
         )
-        verdict = result.output.model_copy(update={"confidence": max(0.0, min(1.0, result.output.confidence))})
+        verdict = result.output.model_copy(update={"confidence": _clamp01(result.output.confidence)})
         return verdict, result.call

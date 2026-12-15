@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import ast
 import math
+import re
 from typing import Callable
 
 MAX_LENGTH = 300
@@ -26,9 +27,24 @@ class FormulaError(ValueError):
     pass
 
 
+_SIGNS = str.maketrans({"×": "*", "·": "*", "⋅": "*", "∙": "*", "÷": "/", "−": "-", "–": "-", "—": "-", "$": None, "`": None})
+_PERCENT = re.compile(r"(\d+(?:\.\d+)?)\s*%")
+_FUNCTION_CASE = re.compile(r"\b(min|max|abs)\s*\(", re.IGNORECASE)
+
+
 def normalize(formula: str) -> str:
-    """Accept the notations models commonly write: ^ for powers, x and / signs."""
-    return formula.strip().replace("^", "**").replace("×", "*").replace("÷", "/").replace("−", "-")
+    """Accept the notations models commonly write instead of plain Python arithmetic.
+
+    "profit = a * b" keeps the right-hand side; ^ is a power; x, ÷ and dash signs become
+    operators; "$" is dropped; "55%" becomes (55/100); MAX( becomes max(.
+    """
+    text = formula.strip().translate(_SIGNS)
+    if text.count("=") == 1 and not re.search(r"[<>!]=", text):
+        text = text.split("=", 1)[1]
+    text = text.replace("^", "**")
+    text = _PERCENT.sub(r"(\1/100)", text)
+    text = _FUNCTION_CASE.sub(lambda m: m.group(1).lower() + "(", text)
+    return text.strip()
 
 
 def parse(formula: str, variables: set[str]) -> ast.Expression:

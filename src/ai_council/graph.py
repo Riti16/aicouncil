@@ -16,7 +16,8 @@ results join the evidence ledger as computed facts (N-1, N-2, ...).
 
 from __future__ import annotations
 
-from typing import Iterable, Optional, Union
+import logging
+from typing import Iterable, Mapping, Optional, Union
 
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Send
@@ -24,10 +25,16 @@ from langgraph.types import Send
 from .agents.roles import CouncilMember, Framer, Judge, Researcher
 from .agents.specs import COUNCIL_MEMBERS, AgentSpec
 from .config import CouncilConfig
-from .llm import LLMClient
-from .schemas import AgentAssessment, NumbersReport
+from .llm import CouncilLLMError, LLMClient
+from .schemas import Absence, AgentAssessment, NumbersReport
 from .state import CouncilState, MemberTask
-from .tools import check_model, estimates_key, run_data_checks, run_simulation
+from .tools import check_model, estimates_key, fix_counts, run_data_checks, run_simulation
+
+
+log = logging.getLogger("ai_council")
+
+# A council needs at least this many opening statements to debate; with fewer the run stops.
+MIN_MEMBERS = 2
 
 
 def build_council_graph(
@@ -37,12 +44,18 @@ def build_council_graph(
     *,
     research_llm: Optional[LLMClient] = None,
     judge_llm: Optional[LLMClient] = None,
+    member_llms: Optional[Mapping[str, LLMClient]] = None,
 ):
     """Build the council graph.
 
     ``research_llm`` and ``judge_llm`` let those two steps use a different model or provider
     from the members, e.g. members on a free OpenRouter model with research on Gemini's
-    Google Search.
+    Google Search. ``member_llms`` gives members their own models (by member id); a member
+    whose model fails falls back to ``llm``.
+
+    A member whose request still fails is left out of that step and the council carries on;
+    the Judge is told why. Only a spent daily quota, or fewer than two opening statements,
+    stops the run.
     """
     members = tuple(members)
     if len({m.id for m in members}) != len(members):
@@ -54,7 +67,9 @@ def build_council_graph(
 
     framer = Framer(llm, config.framing_effort)
     researcher = Researcher(research_llm or llm, config.research_effort, fatal_quota=research_llm is None)
-    council = {m.id: CouncilMember(m, llm, config.member_effort) for m in members}
+    council = {
+        m.id: CouncilMember(m, (member_llms or {}).get(m.id, llm), config.member_effort, fallback=llm) for m in members
+    }
     judge = Judge(judge_llm or llm, config.judge_effort, members)
     names = {m.id: m.name for m in members}
 
@@ -83,17 +98,34 @@ def build_council_graph(
     def check_data(state: CouncilState) -> dict:
         frame = state["frame"]
         model, note = check_model(frame.decision_model)
-        results, facts = run_data_checks(frame.data_points, first_fact=len(state.get("facts", [])) + 1)
-        frame = frame.model_copy(update={"decision_model": model or frame.decision_model.none()})
+        source = f"{state['question']}\n{state.get('context') or ''}"
+        points = [fix_counts(p, source) for p in frame.data_points]
+        results, facts = run_data_checks(points, first_fact=len(state.get("facts", [])) + 1)
+        frame = frame.model_copy(update={"decision_model": model or frame.decision_model.none(), "data_points": points})
         return {"frame": frame, "numbers": NumbersReport(model=model, note=note, data_checks=results), "facts": facts}
 
+    def missed(agent_id: str, round_no: int, step: str, error: CouncilLLMError) -> Absence:
+        if error.quota_exhausted:  # every later request would fail the same way
+            raise error
+        log.warning("%s could not take part in this step (%s): %s", names[agent_id], step, error)
+        return Absence(agent_id=agent_id, round=round_no, step=step, reason=str(error)[:300])
+
     def opening_statement(t: MemberTask) -> dict:
-        assessment, call = council[t["agent_id"]].opening_statement(
-            t["question"], t["context"], t["frame"], t["evidence"]
-        )
+        try:
+            assessment, call = council[t["agent_id"]].opening_statement(
+                t["question"], t["context"], t["frame"], t["evidence"]
+            )
+        except CouncilLLMError as e:
+            return {"absences": [missed(t["agent_id"], 0, "opening", e)]}
         return {"assessments": [assessment], "calls": [call]}
 
     def close_round(state: CouncilState) -> dict:
+        heard = {a.agent_id for a in state.get("assessments", []) if a.round == 0}
+        if len(heard) < MIN_MEMBERS:
+            raise CouncilLLMError(
+                f"Only {len(heard)} of {len(council)} members could give an opening statement, because their AI "
+                "models failed, so there is no council to debate. Try again in a few minutes."
+            )
         return {"round": max(a.round for a in state["assessments"])}
 
     def simulate(state: CouncilState) -> dict:
@@ -113,9 +145,12 @@ def build_council_graph(
     def cross_examine(t: MemberTask) -> dict:
         own = next(p for p in t["positions"] if p.agent_id == t["agent_id"])
         others = [p for p in t["positions"] if p.agent_id != t["agent_id"]]
-        challenges, call = council[t["agent_id"]].cross_examine(
-            t["question"], t["context"], t["frame"], t["evidence"], own, others, names
-        )
+        try:
+            challenges, call = council[t["agent_id"]].cross_examine(
+                t["question"], t["context"], t["frame"], t["evidence"], own, others, names
+            )
+        except CouncilLLMError as e:
+            return {"absences": [missed(t["agent_id"], own.round + 1, "cross_examine", e)]}
         return {"challenges": challenges, "calls": [call]}
 
     def exchange_challenges(state: CouncilState) -> dict:
@@ -123,10 +158,17 @@ def build_council_graph(
 
     def respond_and_revise(t: MemberTask) -> dict:
         (own,) = t["positions"]
-        revised, responses, call = council[t["agent_id"]].respond_and_revise(
-            t["question"], t["context"], t["frame"], t["evidence"], own, t["challenges"], names
-        )
-        return {"assessments": [revised], "responses": responses, "calls": [call] if call else []}
+        try:
+            revised, responses, calls = council[t["agent_id"]].respond_and_revise(
+                t["question"], t["context"], t["frame"], t["evidence"], own, t["challenges"], names
+            )
+        except CouncilLLMError as e:
+            absence = missed(t["agent_id"], own.round + 1, "reply", e)
+            kept = own.carried_forward(own.round + 1).model_copy(
+                update={"revision_note": "Could not reply to its challenges: its AI model failed. Earlier position kept."}
+            )
+            return {"assessments": [kept], "absences": [absence]}
+        return {"assessments": [revised], "responses": responses, "calls": calls}
 
     def judge_node(state: CouncilState) -> dict:
         verdict, call = judge.rule(
@@ -138,6 +180,7 @@ def build_council_graph(
             state.get("challenges", []),
             state.get("responses", []),
             state.get("research_note"),
+            state.get("absences", []),
         )
         return {"verdict": verdict, "calls": [call]}
 
@@ -151,7 +194,12 @@ def build_council_graph(
         if completed >= config.max_rounds or (completed > 0 and not debate_moved(state["assessments"], completed)):
             return "judge"
         positions = latest_positions(state["assessments"])
-        return [Send("cross_examine", task(state, agent_id, round=completed, positions=positions)) for agent_id in council]
+        heard = {p.agent_id for p in positions}  # members whose opening failed sit the debate out
+        return [
+            Send("cross_examine", task(state, agent_id, round=completed, positions=positions))
+            for agent_id in council
+            if agent_id in heard
+        ]
 
     def dispatch_challenges(state: CouncilState) -> list[Send]:
         round_no = state["round"] + 1
@@ -169,6 +217,7 @@ def build_council_graph(
                 ),
             )
             for agent_id in council
+            if agent_id in latest
         ]
 
     graph = StateGraph(CouncilState)

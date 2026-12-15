@@ -17,7 +17,7 @@ from .base import (
 )
 from .claude import DEFAULT_CLAUDE_MODEL, AnthropicLLM
 from .gemini import DEFAULT_GEMINI_MODEL, GeminiLLM
-from .openrouter import DEFAULT_OPENROUTER_MODEL, OpenRouterLLM, is_free_model
+from .openrouter import DEFAULT_OPENROUTER_MODEL, OpenRouterLLM, free_quota_reset, is_free_model, until_reset
 
 PROVIDERS = ("openrouter", "gemini", "anthropic")
 

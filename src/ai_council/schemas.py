@@ -16,6 +16,7 @@ so the Judge and the UI can follow exactly what happened to each argument.
 from __future__ import annotations
 
 import math
+import re
 from enum import Enum
 from typing import Optional
 
@@ -142,8 +143,9 @@ class DecisionModel(BaseModel):
     unit: str = Field(description="Unit of the outcome, e.g. USD. Empty if not applicable.")
     formula: str = Field(
         description=(
-            "Arithmetic over the variable names only: + - * / ** ( ), numbers, and min, max, abs. "
-            "E.g. 'signups * 12 * price - build_cost'. Empty if not applicable."
+            "Only the right-hand side, as arithmetic over the variable names: + - * / ** ( ), plain numbers, "
+            "and min, max, abs. No '=', units, '$' or '%'. E.g. 'signups * 12 * price - build_cost'. "
+            "Empty if not applicable."
         )
     )
     threshold: float = Field(
@@ -168,7 +170,9 @@ class DataPoint(BaseModel):
 
     label: str = Field(description="What was measured, e.g. 'survey: would pay' or 'checkout A/B test'.")
     kind: DataKind
-    rate_a: float = Field(description="Observed rate as a fraction (5% = 0.05). For an A/B test, the control (A).")
+    rate_a: float = Field(
+        description="Observed rate as a fraction, never a count: 5% = 0.05, and 41 of 60 = 0.683. For an A/B test, the control (A)."
+    )
     n_a: int = Field(description="Number of people or trials behind rate_a.")
     rate_b: float = Field(description="A/B test only: the variant's (B) rate as a fraction. 0 otherwise.")
     n_b: int = Field(description="A/B test only: number of people or trials behind rate_b. 0 otherwise.")
@@ -241,12 +245,25 @@ class ClaimOutput(BaseModel):
     confidence: float = Field(description="Probability the claim is correct, between 0.0 and 1.0.")
 
 
+# Free models often pick a stance label that contradicts their own recommendation ("support",
+# while advising against the offer as written). Asking for the recommendation first and
+# defining each label by what it advises keeps the two in step.
+STANCE_HELP = (
+    "Your position on the decision as framed. It must say the same as your recommendation: "
+    "support = do it as proposed; lean_support = probably do it; conditional = do it only once "
+    "specific conditions are met (e.g. better terms, a test passed); lean_oppose = probably not; "
+    "oppose = do not do it as proposed."
+)
+CONFIDENCE_HELP = (
+    "How sure you are of this stance, between 0.0 and 1.0. Below 0.5 means you doubt it: "
+    "choose the stance you do believe instead."
+)
+
+
 class AssessmentOutput(BaseModel):
     """What a council member returns for one round."""
 
     thesis: str = Field(description="Your position in two or three sentences.")
-    stance: Stance
-    confidence: float = Field(description="Confidence in your stance, between 0.0 and 1.0.")
     claims: list[ClaimOutput] = Field(description="Three to six claims that carry your argument, strongest first.")
     risks: list[str] = Field(description="Risks you see from your perspective.")
     conditions: list[str] = Field(description="What would have to be true for your recommendation to hold.")
@@ -255,6 +272,8 @@ class AssessmentOutput(BaseModel):
     )
     open_questions: list[str] = Field(description="Questions you could not answer and that matter.")
     recommendation: str = Field(description="Your concrete recommendation from your perspective.")
+    stance: Stance = Field(description=STANCE_HELP)
+    confidence: float = Field(description=CONFIDENCE_HELP)
     estimates: list[EstimateOutput] = Field(
         description=(
             "Your own low/likely/high for the decision-model variables you have a view on. "
@@ -307,6 +326,7 @@ class AgentAssessment(BaseModel):
     revision_note: Optional[str] = None
     persuaded_by: list[str] = Field(default_factory=list)
     unexplained_shift: bool = False
+    model: Optional[str] = None  # the AI model that wrote this position
 
     @classmethod
     def from_output(
@@ -346,7 +366,7 @@ class AgentAssessment(BaseModel):
         claims = {cid: c for cid, c in current.items() if cid not in withdrawn}
         for amendment in rev.amended_claims:
             old = claims.get(amendment.claim_id)
-            if old is None:
+            if old is None or is_placeholder(amendment.statement):
                 continue
             fields = amendment.model_dump(exclude={"claim_id"})
             claims[old.id] = _make_claim(
@@ -360,7 +380,7 @@ class AgentAssessment(BaseModel):
         next_number = 1 + max(
             (_claim_number(cid) for cid in [*current, *self.withdrawn_claim_ids]), default=0
         )
-        for offset, new in enumerate(rev.new_claims[:MAX_NEW_CLAIMS_PER_ROUND]):
+        for offset, new in enumerate([c for c in rev.new_claims if not is_placeholder(c.statement)][:MAX_NEW_CLAIMS_PER_ROUND]):
             cid = f"{claim_prefix}-{next_number + offset}"
             claims[cid] = _make_claim(new, cid, evidence_ids, introduced_round=round, user_context_given=user_context_given)
 
@@ -372,24 +392,34 @@ class AgentAssessment(BaseModel):
             if old is None or (old.low, old.likely, old.high) != (e.low, e.likely, e.high):
                 revised.append(e.variable)
             estimates[e.variable] = e
+        # A stub ("...") keeps what the member said before. Without a recommendation the stance
+        # has nothing to agree with, so the earlier stance and confidence stand too.
+        no_position = is_placeholder(rev.recommendation)
+        stance = self.stance if no_position else rev.stance
+        if not is_placeholder(rev.revision_note):
+            note = rev.revision_note
+        elif no_position:
+            note = "Gave no new position this round, so the earlier one stands."
+        else:
+            note = "Gave no explanation for the changes."
         return AgentAssessment(
             agent_id=self.agent_id,
             round=round,
-            thesis=rev.thesis,
-            stance=rev.stance,
-            confidence=_clamp01(rev.confidence),
+            thesis=_keep_text(rev.thesis, self.thesis),
+            stance=stance,
+            confidence=self.confidence if no_position else _clamp01(rev.confidence),
             claims=list(claims.values()),
-            risks=rev.risks,
-            conditions=rev.conditions,
-            would_change_my_mind=rev.would_change_my_mind,
-            open_questions=rev.open_questions,
-            recommendation=rev.recommendation,
+            risks=_keep_list(rev.risks, self.risks),
+            conditions=_keep_list(rev.conditions, self.conditions),
+            would_change_my_mind=_keep_list(rev.would_change_my_mind, self.would_change_my_mind),
+            open_questions=_keep_list(rev.open_questions, self.open_questions),
+            recommendation=_keep_text(rev.recommendation, self.recommendation),
             estimates=list(estimates.values()),
             revised_estimates=revised,
             withdrawn_claim_ids=[*self.withdrawn_claim_ids, *withdrawn],
-            revision_note=rev.revision_note,
+            revision_note=note,
             persuaded_by=persuaded_by,
-            unexplained_shift=rev.stance != self.stance and not persuaded_by,
+            unexplained_shift=stance != self.stance and not persuaded_by,
         )
 
     def carried_forward(self, round: int) -> "AgentAssessment":
@@ -412,7 +442,13 @@ class AgentAssessment(BaseModel):
 
 class ChallengeOutput(BaseModel):
     target_claim_id: str = Field(description="The id of another member's claim, exactly as shown (e.g. OPT-2).")
-    kind: ChallengeKind
+    kind: ChallengeKind = Field(
+        description=(
+            "counter_evidence = evidence says otherwise; flawed_reasoning = wrong arithmetic or a conclusion "
+            "that does not follow; unsupported_assumption = rests on something untested; mislabelled_claim = "
+            "a guess presented as a fact; missing_consideration = ignores something that changes the answer."
+        )
+    )
     severity: Severity = Field(description="How much the decision changes if the challenge is right.")
     argument: str = Field(description="The specific problem with the claim, and why it matters for the decision.")
     evidence_ids: list[str] = Field(description="Evidence-ledger ids that back the challenge. Empty if none.")
@@ -431,13 +467,66 @@ class Challenge(ChallengeOutput):
 
 class ChallengeResponseOutput(BaseModel):
     challenge_id: str
-    response: ResponseKind
-    reasoning: str = Field(description="Why you concede or why the challenge fails. Cite evidence ids where you can.")
+    reasoning: str = Field(
+        description=(
+            "Test the challenge before answering: are its facts right, does it address what you actually "
+            "claimed, and would it change the decision? Then say what you give up and what still stands. "
+            "Cite evidence ids where you can."
+        )
+    )
+    response: ResponseKind = Field(
+        description=(
+            "rebut = the challenge fails (wrong facts, misreads your claim, or would not change the decision); "
+            "partially_concede = part of it holds; concede = it proves a real error in your claim."
+        )
+    )
 
 
 class ChallengeResponse(ChallengeResponseOutput):
     responder: str
     round: int
+
+
+class Absence(BaseModel):
+    """A step a member could not take because its model request failed. The council carries
+    on without it rather than stopping the session."""
+
+    agent_id: str
+    round: int
+    step: str  # "opening", "cross_examine" or "reply"
+    reason: str
+
+
+class RevisionFollowUp(BaseModel):
+    """The rest of a member's reply, asked for when its first reply skipped challenges or left
+    its position blank."""
+
+    responses: list[ChallengeResponseOutput] = Field(description="One response per challenge listed as still unanswered.")
+    thesis: str = Field(description="Your position after this round, in one or two full sentences.")
+    recommendation: str = Field(description="What you now advise, in full sentences.")
+    stance: Stance = Field(description=STANCE_HELP)
+    confidence: float = Field(description=CONFIDENCE_HELP)
+    revision_note: str = Field(description="What you changed and why, citing challenge ids, or why you changed nothing.")
+    persuaded_by: list[str] = Field(description="Ids of the challenges that changed your stance or claims. Empty if none did.")
+
+
+# Free models sometimes fill a field with "..." or a stub instead of writing it out.
+_PLACEHOLDER_CHARS = re.compile(r"[\s.…\-–—_*?!/]*")
+_PLACEHOLDER_WORDS = {"n/a", "na", "none", "null", "tbd", "todo", "placeholder", "same", "same as before", "unchanged", "no change"}
+
+
+def is_placeholder(text: Optional[str]) -> bool:
+    """True for an empty answer or a stub such as "...", "N/A" or "unchanged"."""
+    t = (text or "").strip().strip("\"'`").strip().lower()
+    return not t or _PLACEHOLDER_CHARS.fullmatch(t) is not None or t.rstrip(".") in _PLACEHOLDER_WORDS
+
+
+def _keep_text(new: str, old: str) -> str:
+    return old if is_placeholder(new) else new
+
+
+def _keep_list(new: list[str], old: list[str]) -> list[str]:
+    return [x for x in new if not is_placeholder(x)] or old
 
 
 class ClaimAmendment(ClaimOutput):
@@ -456,13 +545,13 @@ class RevisionOutput(BaseModel):
         description="At most two new claims, only if the debate surfaced something important. Often empty."
     )
     thesis: str
-    stance: Stance
-    confidence: float = Field(description="Confidence in your stance, between 0.0 and 1.0.")
     risks: list[str]
     conditions: list[str]
     would_change_my_mind: list[str]
     open_questions: list[str]
     recommendation: str
+    stance: Stance = Field(description=STANCE_HELP)
+    confidence: float = Field(description=CONFIDENCE_HELP)
     revision_note: str = Field(
         description="What you changed and why, citing challenge ids, or why you changed nothing."
     )
@@ -649,4 +738,8 @@ def _claim_number(claim_id: str) -> int:
 
 
 def _clamp01(x: float) -> float:
-    return max(0.0, min(1.0, float(x)))
+    """A probability in 0..1. Models sometimes answer 60 for 60%: read that as 0.6, not 1.0."""
+    x = float(x)
+    if 1.0 < x <= 100.0:
+        x /= 100.0
+    return max(0.0, min(1.0, x))

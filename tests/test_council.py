@@ -8,7 +8,8 @@ import pytest
 
 from ai_council import CouncilConfig, CouncilLLMError, run_council
 from ai_council.agents.specs import COUNCIL_MEMBERS, SKEPTIC
-from conftest import ScriptedLLM, challenge, claim, concede_and_withdraw, rebut_everything
+from ai_council.schemas import ResponseKind, Stance
+from conftest import ScriptedLLM, challenge, claim, concede_and_withdraw, rebut_everything, revision
 
 REGULATOR = replace(SKEPTIC, id="regulator", name="The Regulator", title="Compliance Officer", claim_prefix="REG")
 
@@ -86,7 +87,7 @@ def test_judge_sees_evidence_debate_and_what_was_withdrawn(llm):
     for prefix in ("OPT", "SKE", "ECO", "CUS"):
         assert f"[{prefix}-1]" in withdrawn_section
         assert f"[{prefix}-2]" in judge.prompt.split("<final_positions>", 1)[1]
-    assert "optimist: conditional (0.60) -> conditional (0.60)" in judge.prompt
+    assert "optimist: conditional (60%) -> conditional (60%)" in judge.prompt
     assert result.debate.claims_withdrawn == 4
 
 
@@ -104,6 +105,60 @@ def test_invalid_challenges_and_citations_are_dropped():
     assert all(c.evidence_ids == ["E-1"] for c in result.challenges)
     assert all(cl.evidence_ids == ["E-1"] for a in result.assessments for cl in a.claims)
 
+
+
+def test_one_challenger_aims_at_most_one_challenge_at_any_one_member():
+    def pile_on(agent_id, roster):
+        return [challenge("OPT-1"), challenge("OPT-2"), challenge("ECO-1"), challenge("CUS-1")] if agent_id == "skeptic" else []
+
+    result = run_council("Should I launch?", llm=ScriptedLLM(claims_per_member=3, cross_examination=pile_on))
+
+    # The second challenge at the Optimist is dropped, so nobody faces more than three.
+    assert [(c.id, c.target_claim_id) for c in result.challenges] == [
+        ("CH1-SKE-1", "OPT-1"), ("CH1-SKE-2", "ECO-1"), ("CH1-SKE-3", "CUS-1"),
+    ]
+
+
+def test_a_member_that_skips_challenges_is_asked_once_for_the_rest():
+    def everyone_at_the_optimist(agent_id, roster):
+        return [challenge("OPT-1")] if agent_id != "optimist" else []
+
+    def answers_only_the_first(agent_id, challenge_ids, targets):
+        return revision(responses=[(challenge_ids[0], ResponseKind.CONCEDE)], persuaded_by=challenge_ids[:1])
+
+    llm = ScriptedLLM(cross_examination=everyone_at_the_optimist, revision=answers_only_the_first)
+    result = run_council("Should I launch?", llm=llm)
+
+    (follow_up,) = llm.by_node("follow_up")
+    assert follow_up.agent_id == "optimist"
+    assert "did not answer CH1-ECO-1, CH1-CUS-1" in follow_up.prompt and "CH1-SKE-1" not in follow_up.prompt.split("<follow_up>")[1]
+    answers = {r.challenge_id: r.reasoning for r in result.responses}
+    assert answers == {"CH1-SKE-1": "because", "CH1-ECO-1": "answered on follow-up", "CH1-CUS-1": "answered on follow-up"}
+    assert [r.challenge_id for r in result.responses] == ["CH1-SKE-1", "CH1-ECO-1", "CH1-CUS-1"]
+    assert result.debate.unanswered == 0
+    # The first reply's position was complete, so it stands.
+    assert result.final_positions()["optimist"].thesis == "revised thesis"
+
+
+def test_a_blank_position_is_filled_in_by_the_follow_up():
+    def dots(agent_id, challenge_ids, targets):
+        return revision(responses=[(c, ResponseKind.REBUT) for c in challenge_ids]).model_copy(
+            update={"thesis": "...", "recommendation": "…", "revision_note": "..."}
+        )
+
+    llm = ScriptedLLM(revision=dots)
+    result = run_council("Should I launch?", llm=llm)
+
+    assert len(llm.by_node("follow_up")) == len(llm.by_node("respond_and_revise"))
+    final = result.final_positions()["optimist"]
+    assert (final.thesis, final.recommendation, final.revision_note) == ("follow-up thesis", "follow-up recommendation", "follow-up note")
+    assert final.stance == Stance.LEAN_OPPOSE
+
+
+def test_a_complete_reply_needs_no_follow_up():
+    llm = ScriptedLLM()
+    run_council("Should I launch?", llm=llm)
+    assert llm.by_node("respond_and_revise") and not llm.by_node("follow_up")
 
 def test_unchallenged_members_keep_their_position_without_a_model_call():
     llm = ScriptedLLM(cross_examination=lambda agent_id, roster: [challenge("OPT-1")] if agent_id == "skeptic" else [])
@@ -173,3 +228,98 @@ def test_user_context_cannot_be_cited_when_none_was_given():
 
     assert all(c.source is None for a in without.assessments for c in a.claims)
     assert all(c.source == "user context" for a in with_context.assessments for c in a.claims)
+
+
+# ---------------------------------------------------------------- failing models
+
+
+class FailsFor(ScriptedLLM):
+    """Scripted model whose requests fail for the given (member, step) pairs."""
+
+    def __init__(self, *failing, quota=False, **kw):
+        super().__init__(**kw)
+        self.failing = set(failing)
+        self.quota = quota
+
+    def generate(self, **kw):
+        if (kw.get("agent_id"), kw["node"]) in self.failing:
+            raise CouncilLLMError("provider error", quota_exhausted=self.quota)
+        return super().generate(**kw)
+
+
+class Broken:
+    """A member's own model that always fails."""
+
+    model = "broken/model:free"
+
+    def __init__(self):
+        self.tries = 0
+
+    def generate(self, **kw):
+        self.tries += 1
+        raise CouncilLLMError("upstream error")
+
+
+def test_a_member_whose_own_model_fails_switches_to_the_main_model():
+    broken = Broken()
+    llm = ScriptedLLM()
+    result = run_council("Should I launch?", llm=llm, member_llms={"customer": broken})
+
+    assert broken.tries == 1  # it is not tried again for the rest of the session
+    assert result.absences == []
+    customer = [a for a in result.assessments if a.agent_id == "customer"]
+    assert customer and all(a.model == "scripted" for a in customer)
+    assert {c.agent_id for c in llm.by_node("opening_statement")} == {"optimist", "skeptic", "economist", "customer"}
+
+
+def test_each_member_can_run_on_its_own_model():
+    other = ScriptedLLM()
+    other.model = "other/model:free"
+    result = run_council("Should I launch?", llm=ScriptedLLM(), member_llms={"skeptic": other})
+
+    models = {a.agent_id: a.model for a in result.positions(0).values()}
+    assert models == {"optimist": "scripted", "skeptic": "other/model:free", "economist": "scripted", "customer": "scripted"}
+    assert {c.agent_id for c in other.calls} == {"skeptic"}
+
+
+def test_the_council_carries_on_without_a_member_whose_opening_fails():
+    llm = FailsFor(("customer", "opening_statement"))
+    result = run_council("Should I launch?", llm=llm)
+
+    assert [(a.agent_id, a.round, a.step) for a in result.absences] == [("customer", 0, "opening")]
+    assert "customer" not in {a.agent_id for a in result.assessments}
+    assert "customer" not in {c.challenger for c in result.challenges} | {c.target_agent for c in result.challenges}
+    assert result.verdict is not None
+    (judge,) = llm.by_node("judge")
+    assert "The Customer gave no opening statement: its AI model failed." in judge.prompt
+    assert "for each council member who gave an opening statement" in judge.prompt
+
+
+def test_a_member_whose_reply_fails_keeps_its_earlier_position():
+    llm = FailsFor(("optimist", "respond_and_revise"))
+    result = run_council("Should I launch?", llm=llm)
+
+    kept = result.final_positions()["optimist"]
+    assert kept.round == 1 and kept.claims == result.positions(0)["optimist"].claims
+    assert kept.revision_note.startswith("Could not reply to its challenges")
+    assert [(a.agent_id, a.step) for a in result.absences] == [("optimist", "reply")]
+    assert "not because they were dodged" in llm.by_node("judge")[0].prompt
+
+
+def test_a_member_whose_cross_examination_fails_raises_no_challenges():
+    result = run_council("Should I launch?", llm=FailsFor(("skeptic", "cross_examine")))
+
+    assert "skeptic" not in {c.challenger for c in result.challenges}
+    assert [(a.agent_id, a.round, a.step) for a in result.absences] == [("skeptic", 1, "cross_examine")]
+
+
+def test_the_run_stops_when_fewer_than_two_members_can_open():
+    llm = FailsFor(*[(m, "opening_statement") for m in ("optimist", "skeptic", "economist")])
+    with pytest.raises(CouncilLLMError, match="Only 1 of 4 members"):
+        run_council("Should I launch?", llm=llm)
+    assert not llm.by_node("judge")
+
+
+def test_a_spent_daily_quota_still_stops_the_run():
+    with pytest.raises(CouncilLLMError):
+        run_council("Should I launch?", llm=FailsFor(("customer", "opening_statement"), quota=True))

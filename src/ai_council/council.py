@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import time
-from typing import Callable, Iterable, Optional
+from typing import Callable, Iterable, Mapping, Optional
 
 from pydantic import BaseModel
 
@@ -12,6 +12,7 @@ from .config import CouncilConfig
 from .graph import build_council_graph, latest_positions
 from .llm import LLMClient, create_llm
 from .schemas import (
+    Absence,
     AgentAssessment,
     Challenge,
     ChallengeResponse,
@@ -62,6 +63,7 @@ class CouncilResult(BaseModel):
     assessments: list[AgentAssessment]
     challenges: list[Challenge] = []
     responses: list[ChallengeResponse] = []
+    absences: list[Absence] = []  # steps members missed because their AI model failed
     verdict: Verdict
     calls: list[LLMCall]
     debate: DebateStats
@@ -84,6 +86,7 @@ def run_council(
     on_update: Optional[UpdateHandler] = None,
     research_llm: Optional[LLMClient] = None,
     judge_llm: Optional[LLMClient] = None,
+    member_llms: Optional[Mapping[str, LLMClient]] = None,
 ) -> CouncilResult:
     """Run the council on ``question``.
 
@@ -94,7 +97,7 @@ def run_council(
         raise ValueError("question must be a non-empty string")
 
     graph = build_council_graph(
-        llm or create_llm(), config, members, research_llm=research_llm, judge_llm=judge_llm
+        llm or create_llm(), config, members, research_llm=research_llm, judge_llm=judge_llm, member_llms=member_llms
     )
     inputs = {"question": question.strip(), "context": context}
     run_config: dict = {"recursion_limit": 25 + 8 * config.max_rounds}
@@ -127,6 +130,7 @@ def run_council(
         assessments=assessments,
         challenges=challenges,
         responses=responses,
+        absences=final.get("absences", []),
         verdict=final["verdict"],
         calls=calls,
         debate=debate_stats(assessments, challenges, responses, evidence),
@@ -141,8 +145,9 @@ def run_council(
 
 
 def estimate_calls(config: CouncilConfig, members: int = len(COUNCIL_MEMBERS), *, research: bool = True) -> int:
-    """Upper bound on model calls for one run: framing, research, opening statements, every
-    debate round (cross-examination + revision per member), and the Judge."""
+    """Model calls for one run: framing, research, opening statements, every debate round
+    (cross-examination + revision per member), and the Judge. A member whose revision comes back
+    incomplete costs one follow-up request more, only when that happens, so it is not counted here."""
     return 1 + int(research and config.research) + members + 2 * members * config.max_rounds + 1
 
 

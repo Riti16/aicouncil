@@ -27,6 +27,7 @@ from ai_council.schemas import (
     LLMCall,
     ProblemFrame,
     ResponseKind,
+    RevisionFollowUp,
     RevisionOutput,
     Severity,
     Source,
@@ -135,7 +136,7 @@ class ScriptedLLM:
     def _record(self, **kw) -> LLMCall:
         with self._lock:
             self.calls.append(RecordedCall(**kw))
-        return LLMCall(node=kw["node"], agent_id=kw["agent_id"], model="scripted", input_tokens=100, output_tokens=50, cost_usd=0.01)
+        return LLMCall(node=kw["node"], agent_id=kw["agent_id"], model=self.model, input_tokens=100, output_tokens=50, cost_usd=0.01)
 
     def research(self, *, system, prompt, effort, node):
         call = self._record(system=system, prompt=prompt, schema=None, effort=effort, node=node, agent_id=None)
@@ -181,6 +182,20 @@ class ScriptedLLM:
             challenge_ids = re.findall(r"\[(CH\d+-[A-Z]+-\d+)\]", section)
             targets = re.findall(r"challenges ([A-Z]+-\d+)", section)
             output = self.revision(agent_id, challenge_ids, targets)
+        elif schema is RevisionFollowUp:
+            asked = prompt.split("<follow_up>", 1)[1]
+            output = RevisionFollowUp(
+                responses=[
+                    ChallengeResponseOutput(challenge_id=cid, response=ResponseKind.REBUT, reasoning="answered on follow-up")
+                    for cid in dict.fromkeys(re.findall(r"(CH\d+-[A-Z]+-\d+)", asked))
+                ],
+                thesis="follow-up thesis",
+                recommendation="follow-up recommendation",
+                stance=Stance.LEAN_OPPOSE,
+                confidence=0.5,
+                revision_note="follow-up note",
+                persuaded_by=[],
+            )
         elif schema is Verdict:
             output = Verdict(
                 label=VerdictLabel.CONDITIONAL_GO,
@@ -247,7 +262,22 @@ def _pairwise_output(prompt):
     return PairwiseOutput(reason="r", better=Preference.A)
 
 
-EVAL_DEFAULTS = {"SingleAnalysis": _single_analysis, "GradeOutput": _grade_output, "PairwiseOutput": _pairwise_output}
+def _reference_output(prompt):
+    from ai_council.eval.live import ReferenceOutput
+
+    return ReferenceOutput(
+        must_consider=["demand", "cost", "a cheap test first"],
+        acceptable_labels=[VerdictLabel.CONDITIONAL_GO, VerdictLabel.NO_GO],
+        flaws=[],
+    )
+
+
+EVAL_DEFAULTS = {
+    "SingleAnalysis": _single_analysis,
+    "GradeOutput": _grade_output,
+    "PairwiseOutput": _pairwise_output,
+    "ReferenceOutput": _reference_output,
+}
 
 
 @pytest.fixture

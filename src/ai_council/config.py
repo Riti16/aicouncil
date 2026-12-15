@@ -17,6 +17,19 @@ def data_dir() -> Path:
     return Path(os.environ.get("AI_COUNCIL_HOME") or Path.home() / ".ai-council")
 
 
+# "Mix AI models": each member runs on a different free model, and none on the main model (the
+# Judge's), so the members do not all share one model's blind spots. The Economist gets the
+# strongest free model for reasoning and maths, because it works through costs and numbers.
+# Each list is in order of preference; a model already taken by another member is skipped. A
+# member whose models are not on OpenRouter today, or fail mid-session, uses the main model.
+MIXED_MEMBER_MODELS: dict[str, tuple[str, ...]] = {
+    "optimist": ("google/gemma-4-31b-it:free", "google/gemma-4-26b-a4b-it:free"),
+    "skeptic": ("z-ai/glm-5.3:free", "~z-ai/glm-latest:free"),
+    "economist": ("nvidia/nemotron-3-ultra-550b-a55b:free", "recursive/flint-v1.1:free", "google/gemma-4-26b-a4b-it:free"),
+    "customer": ("meta/muse-ember-1.1:free",),
+}
+
+
 @dataclass(frozen=True)
 class CouncilConfig:
     """Run-time knobs that change behaviour without changing the graph's shape.

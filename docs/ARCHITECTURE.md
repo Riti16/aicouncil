@@ -84,6 +84,11 @@ Members add their own `estimates` for the inputs in their opening statements and
   differences come from their numbers, not the draws), the pooled distribution, a
   histogram, and a tornado sensitivity analysis with break-even values found by bisection.
 
+The outcome must be one where more is better (profit, savings): a scenario counts as paying
+off when the outcome reaches the threshold. The Framer is told to turn a cost into a saving,
+and `check_model` refuses an outcome that still reads as a cost (`less_is_better`), with the
+reason in the note, rather than report the chance backwards.
+
 Results are stored in `numbers: NumbersReport` and appended to `facts` as `Evidence` with
 `computed=True` and ids `N-1`, `N-2`, … Members and the Judge see the evidence ledger as web
 findings followed by computed facts. Questions without quantities skip the tools, with the
@@ -151,7 +156,8 @@ After a debate round it also carries `revision_note`, `persuaded_by` (challenge 
 mislabelled_claim / missing_consideration), `severity`, `argument`, `evidence_ids`.
 
 **`ChallengeResponse`**: `challenge_id`, `responder`, `response` (concede /
-partially_concede / rebut), `reasoning`.
+partially_concede / rebut), `reasoning`, `error_shown` (for a concession: the fact, number or
+step the challenge proved wrong; empty for a rebuttal).
 
 **`Verdict`**: `label` (`go` / `conditional_go` / `no_go` /
 `insufficient_information`), `recommendation`, `rationale`, `confidence`,
@@ -206,12 +212,24 @@ class SupportsResearch(Protocol):  # optional; GeminiLLM implements it with Goog
   research and Judge steps can each use their own client (`research_llm`, `judge_llm`),
   e.g. members on a free OpenRouter model, research on Gemini's Google Search.
 - **Each member can have its own model** (`member_llms`, a member id → client map). The web
-  server fills it from `MIXED_MEMBER_MODELS` in `config.py`: a list of free models per member,
-  first one that is on OpenRouter's free list that day wins, and no two members (nor a member
-  and the Judge) share a model. A member whose model fails gets 2 attempts instead of 5, then
-  switches to the main model for the rest of the session (its card lists both models). If
-  the main model fails too, the member misses that step: an `Absence` is recorded, shown on
-  the page and passed to the Judge. The CLI runs every member on one model.
+  server fills it from `MIXED_MEMBER_MODELS` in `config.py`, a list of free models per member.
+  The first one on OpenRouter's free list that day, up right now, and not taken, is the
+  member's own: no two members (nor a member and the Judge) share one. "Up" comes from
+  OpenRouter's public endpoint status (`/models/{id}/endpoints`, no key, no quota): a model is
+  skipped only if every provider serving it had 0% uptime in the last 5 minutes, or reports
+  no recent uptime and a negative status (`OpenRouterLLM.check_up`). A negative status with
+  recent uptime above 0 has been seen on a model that was answering, so uptime wins. The rest of its list, minus other members'
+  own models, become its fallbacks, wrapped in a `FallbackLLM`: when a model fails (2
+  attempts each), the next takes over for the rest of the session. Free models are often
+  rate-limited by their provider, so the lists put models from other providers first. Slow
+  models (several minutes a reply) are left out. After the list, the member falls back to the
+  main chain: the main model, then `MAIN_BACKUP_MODELS` (`main_chain` in the server), which
+  also frames the question, rules as the Judge and answers as the single AI. If that fails
+  too, the member misses the step:
+  an `Absence` is recorded, shown on the page and passed to the Judge. Each member's own model
+  is saved as `CouncilResult.planned_models`, so the page can show a switch, live or in a
+  replay. A daily-quota error stops at once: every model on the key shares it. The CLI runs
+  every member on one model.
 - **`OpenRouterLLM`** calls OpenRouter's chat-completions API over plain HTTP. It reads
   each model's supported parameters from the public model list and picks the strongest
   JSON mode available: strict JSON schema (with `provider.require_parameters`), else JSON
@@ -223,7 +241,16 @@ class SupportsResearch(Protocol):  # optional; GeminiLLM implements it with Goog
   requests a minute; a daily-quota 429 fails at once with `quota_exhausted` and a message
   saying when the quota resets (midnight UTC). The CLI and the web server check the key's
   remaining free requests before starting and refuse a session that would not fit. No
-  identifying headers are sent.
+  identifying headers are sent. When OpenRouter only says "Provider returned error", the
+  provider's own reason (from the error's metadata) is added to the message. Strict schemas
+  get `additionalProperties: false` on every object (`strict_schema`); some providers refuse
+  them otherwise. Output is capped at 32,000 tokens (or the model's limit). A request is given
+  up after `REQUEST_DEADLINE_S` (6 minutes) in all: OpenRouter keeps a slow request open with
+  blank padding, so a silence timeout alone would wait forever.
+- **`retry_when_busy`** (in `llm/base.py`) wraps the steps that cannot be skipped: framing,
+  the Judge, and every grading step. If every model in the chain has failed, it waits
+  `BUSY_PAUSE_S` (60 s), restarts the chain at its first model and tries again, 3 times in
+  all. A used-up daily quota stops at once.
 - **`GeminiLLM`** calls Gemini (`gemini-4-hydrogen` by default) through
   `models.generate_content` with the Pydantic schema sent as `response_json_schema`
   (refs inlined) and the reply validated against the same model. Council effort maps to
@@ -235,6 +262,17 @@ class SupportsResearch(Protocol):  # optional; GeminiLLM implements it with Goog
   per-role `effort` (framing `low`, members `medium`, Judge `high`), and server-side
   refusal fallbacks so a safety decline on one call does not sink the run. Refusals,
   truncation and unparsable output raise `CouncilLLMError`.
+- **`ClaudeCodeLLM`** (`--provider claude-code`) runs each call as one `claude -p` turn
+  with your own Claude subscription (`claude auth login` once), so there is no API key or
+  API billing. `claude-sonnet-5-5` is the default. The CLI's `sonnet` alias can still point
+  to an older model, so the model is named explicitly.
+  - **Isolation:** tools, setting files, MCP servers and slash commands are off. The run
+    starts in an empty folder, and variables from a parent Claude Code session or an API
+    key are removed. The role's prompt is the whole system prompt.
+  - **Output:** the reply must match the role's schema (`--json-schema`). Claude sometimes
+    submits an empty object until Claude Code gives up. When that happens, the call is
+    asked once more for plain JSON, which is checked in code.
+  - **Errors:** a full plan limit or a signed-out CLI stops the run at once.
 - **Tests** substitute a scripted `LLMClient`, so the graph runs offline and
   deterministically.
 
@@ -277,13 +315,30 @@ a retired id. A stance change must list, in `persuaded_by`, a challenge the memb
 received; otherwise the position is flagged `unexplained_shift`, which the Judge sees.
 A member nobody challenged keeps its position without a model call.
 
+A concession has to name the error it gives way to (`error_shown`): the fact, number or step
+that the challenge proved wrong. Some challenges only raise another consideration, ask for more
+data or call a claim incomplete. They prove nothing wrong, so they get a rebuttal, and the point
+goes into the member's conditions if it matters. This was added after an all-Sonnet test: 21
+challenges were all conceded, fully or in part, with none rebutted. The Judge's transcript marks
+each concession with the error shown or "named no error".
+
 **`close_round` → continue?** Another round runs only while `round < max_rounds` and the
 last round changed something: a stance, or a withdrawn, amended or new claim.
 
 **`judge`** sees the ledger, final positions, the claims withdrawn along the way, the
 transcript of challenges and responses (including unanswered ones), and each member's
-stance history. The run record adds `DebateStats` (challenges, concessions, rebuttals,
-unanswered, withdrawals, stance changes, unexplained shifts) for Phase 3.
+stance history. It also gets `<points_still_standing>`: every claim still in a member's
+final position that was not fully conceded. It must rule on each one, and carry each one it
+accepts into the decision itself (a risk, trade-off, uncertainty, condition or next step).
+In code, `keep_standing_points` adds any surviving point the Judge left unruled to the
+verdict's uncertainties as "Not weighed in this verdict: …", without naming the member, so
+blind grading stays blind. This was added because the Judge's summary had dropped points
+that a single answer kept, such as a DPIA, sales tax and food labelling.
+
+The run record adds `DebateStats` for Phase 3:
+- challenges, unanswered challenges, withdrawals, stance changes and unexplained shifts;
+- full and partial concessions, rebuttals, and concessions that named no error;
+- points still standing, and how many of them the Judge left unruled.
 
 ---
 
@@ -362,6 +417,8 @@ against a single AI** ticked, `LiveGrader` runs next to the council:
    unlucky answer.
 2. Also during the run: a grader model (`GRADER_MODELS`, a different family from the main
    model where possible) writes a checklist from the question alone, before any answer exists.
+   The grader is a `FallbackLLM` over every listed grader model that is up, so one busy model
+   does not stop the grading, and each grading step uses `retry_when_busy`.
 3. After the verdict, if there was a debate: the Judge rules a second time on the opening
    statements only (node `judge_before_debate`). This is the "did the debate help?" arm.
 4. The grader marks every arm blind against the checklist, then compares council and single
@@ -425,6 +482,7 @@ src/ai_council/
   llm/openrouter.py OpenRouterLLM (free models, plain HTTP)
   llm/gemini.py     GeminiLLM (google-genai)
   llm/claude.py     AnthropicLLM (anthropic)
+  llm/claude_code.py ClaudeCodeLLM (your Claude subscription via the claude CLI)
   prompts.py        system prompts and renderers
   agents/specs.py   the four council roles as data (incl. challenge duties)
   agents/roles.py   Framer, Researcher, CouncilMember, Judge

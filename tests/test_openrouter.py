@@ -9,7 +9,7 @@ import httpx
 import pytest
 
 from ai_council import CouncilConfig, run_council
-from ai_council.llm import CouncilLLMError, OpenRouterLLM, detect_provider
+from ai_council.llm import CouncilLLMError, FallbackLLM, OpenRouterLLM, detect_provider
 from ai_council.schemas import ProblemFrame
 from conftest import ScriptedLLM
 
@@ -292,3 +292,97 @@ def test_the_json_is_found_around_a_models_thinking_and_chatter(reply):
     from ai_council.llm.openrouter import extract_json
 
     assert json.loads(extract_json(reply))["a"] == {"b": 2}
+
+
+def test_errors_include_the_providers_own_reason():
+    # OpenRouter often says only "Provider returned error"; the real reason is in the metadata.
+    raw = {"error": {"message": "Invalid JSON schema: unsupported keyword"}}
+    reply = httpx.Response(
+        400,
+        json={"error": {"code": 400, "message": "Provider returned error", "metadata": {"provider_name": "Google", "raw": json.dumps(raw)}}},
+    )
+    llm, _ = make_llm("strict/model:free", reply)
+    with pytest.raises(CouncilLLMError, match=r"Provider returned error \(Google: .*Invalid JSON schema"):
+        generate(llm)
+
+
+class _Client:
+    def __init__(self, model, error=None):
+        self.model, self.error, self.calls = model, error, 0
+
+    def generate(self, **kw):
+        self.calls += 1
+        if self.error:
+            raise self.error
+        return f"answer from {self.model}"
+
+
+def test_a_failing_model_hands_over_to_the_next_for_the_rest_of_the_session():
+    busy = _Client("busy:free", CouncilLLMError("OpenRouter error 429: Provider returned error"))
+    spare = _Client("spare:free")
+    chain = FallbackLLM([busy, spare], name="The Optimist")
+    assert chain.model == "busy:free"
+    assert chain.generate(node="x") == "answer from spare:free"
+    assert chain.model == "spare:free"
+    assert chain.generate(node="x") == "answer from spare:free" and busy.calls == 1  # not tried again
+
+    # The last model's failure is raised; so is a used-up daily quota, at once.
+    with pytest.raises(CouncilLLMError):
+        FallbackLLM([busy, _Client("also-busy:free", CouncilLLMError("down"))]).generate(node="x")
+    out_of_quota = _Client("first:free", CouncilLLMError("used up", quota_exhausted=True))
+    untouched = _Client("second:free")
+    with pytest.raises(CouncilLLMError, match="used up"):
+        FallbackLLM([out_of_quota, untouched]).generate(node="x")
+    assert untouched.calls == 0
+
+
+def test_strict_schemas_close_every_object():
+    # Some providers refuse a strict schema whose objects do not say additionalProperties: false.
+    llm, server = make_llm("strict/model:free", completion(FRAME.model_dump_json()))
+    generate(llm)
+    schema = server.body(0)["response_format"]["json_schema"]["schema"]
+
+    def objects(node):
+        if isinstance(node, dict):
+            if "properties" in node:
+                yield node
+            for v in node.values():
+                yield from objects(v)
+        elif isinstance(node, list):
+            for v in node:
+                yield from objects(v)
+
+    found = list(objects(schema))
+    assert found and all(o["additionalProperties"] is False for o in found)
+
+
+def test_a_request_that_never_finishes_is_given_up(monkeypatch):
+    # OpenRouter pads a slow reply with blank space to keep the connection open, so only a
+    # limit on the whole request catches a model that never finishes.
+    from ai_council.llm import openrouter
+
+    monkeypatch.setattr(openrouter, "REQUEST_DEADLINE_S", 0.05)
+
+    class Padding(httpx.SyncByteStream):
+        def __iter__(self):
+            for _ in range(1000):
+                time.sleep(0.01)
+                yield b" "
+
+    def handler(request):
+        if request.url.path.endswith("/models"):
+            return httpx.Response(200, json=MODELS)
+        return httpx.Response(200, stream=Padding())
+
+    llm = OpenRouterLLM("strict/model:free", api_key="k", http_client=httpx.Client(transport=httpx.MockTransport(handler)), requests_per_minute=1000)
+    with pytest.raises(CouncilLLMError, match="did not finish in time"):
+        generate(llm)
+
+
+def test_recent_uptime_decides_whether_a_provider_is_down():
+    from ai_council.llm.openrouter import _endpoint_down
+
+    assert not _endpoint_down({"status": -2, "uptime_last_5m": 100})  # seen live: answering despite the status
+    assert _endpoint_down({"status": 0, "uptime_last_5m": 0})
+    assert _endpoint_down({"status": -5, "uptime_last_5m": None})  # no recent uptime: the status decides
+    assert not _endpoint_down({"status": 0})

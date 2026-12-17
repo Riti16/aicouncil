@@ -25,7 +25,7 @@ from langgraph.types import Send
 from .agents.roles import CouncilMember, Framer, Judge, Researcher
 from .agents.specs import COUNCIL_MEMBERS, AgentSpec
 from .config import CouncilConfig
-from .llm import CouncilLLMError, LLMClient
+from .llm import CouncilLLMError, LLMClient, retry_when_busy
 from .schemas import Absence, AgentAssessment, NumbersReport
 from .state import CouncilState, MemberTask
 from .tools import check_model, estimates_key, fix_counts, run_data_checks, run_simulation
@@ -86,7 +86,9 @@ def build_council_graph(
     # -- nodes ---------------------------------------------------------------
 
     def frame_problem(state: CouncilState) -> dict:
-        frame, call = framer.frame(state["question"], state.get("context"))
+        frame, call = retry_when_busy(
+            "Framing the question", lambda: framer.frame(state["question"], state.get("context")), framer.llm
+        )
         return {"frame": frame, "calls": [call]}
 
     def research(state: CouncilState) -> dict:
@@ -171,16 +173,20 @@ def build_council_graph(
         return {"assessments": [revised], "responses": responses, "calls": calls}
 
     def judge_node(state: CouncilState) -> dict:
-        verdict, call = judge.rule(
-            state["question"],
-            state.get("context"),
-            state["frame"],
-            ledger(state),
-            state["assessments"],
-            state.get("challenges", []),
-            state.get("responses", []),
-            state.get("research_note"),
-            state.get("absences", []),
+        verdict, call = retry_when_busy(
+            "The Judge",
+            lambda: judge.rule(
+                state["question"],
+                state.get("context"),
+                state["frame"],
+                ledger(state),
+                state["assessments"],
+                state.get("challenges", []),
+                state.get("responses", []),
+                state.get("research_note"),
+                state.get("absences", []),
+            ),
+            judge.llm,
         )
         return {"verdict": verdict, "calls": [call]}
 

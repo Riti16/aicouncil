@@ -25,6 +25,7 @@ import math
 import os
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from typing import Any, Iterable, Optional
 
@@ -41,7 +42,10 @@ DEFAULT_OPENROUTER_MODEL = "nvidia/nemotron-3.5-super-vl:free"
 
 # OpenRouter's limit for free models: 20 requests per minute (and 50 or 1000 per day).
 FREE_REQUESTS_PER_MINUTE = 20
-REQUEST_TIMEOUT_S = 180
+REQUEST_TIMEOUT_S = 180  # longest silence allowed while waiting for a reply
+# Longest a whole request may take. OpenRouter keeps a slow request's connection alive by
+# sending blank padding, so the silence timeout alone can wait forever on a stuck model.
+REQUEST_DEADLINE_S = 360
 ATTEMPTS = 5
 MAX_RATE_LIMIT_WAIT_S = 120.0
 
@@ -82,7 +86,7 @@ class OpenRouterLLM:
         model: str = DEFAULT_OPENROUTER_MODEL,
         *,
         api_key: Optional[str] = None,
-        max_tokens: int = 16000,
+        max_tokens: int = 32000,  # free models cost nothing per token; reasoning models need room
         requests_per_minute: Optional[int] = None,
         http_client: Optional[httpx.Client] = None,
     ) -> None:
@@ -99,6 +103,7 @@ class OpenRouterLLM:
         self.rate_limiter = RateLimiter(requests_per_minute) if requests_per_minute else None
         self.attempts = ATTEMPTS
         self._models: Optional[list[dict]] = None
+        self._up: dict[str, bool] = {}  # shared with with_model copies
 
     # -- model information ---------------------------------------------------
 
@@ -123,7 +128,7 @@ class OpenRouterLLM:
         per-minute request budget (OpenRouter's free limits are per account, not per model).
         ``attempts`` caps retries, e.g. for a model that has a fallback: failed attempts may
         count against the daily free requests."""
-        if model == self.model:
+        if model == self.model and attempts in (None, self.attempts):
             return self
         if is_free_model(self.model) and not is_free_model(model):
             raise CouncilLLMError(f"{model} is not a free model; AI Council only uses free models here.")
@@ -135,12 +140,44 @@ class OpenRouterLLM:
     def pick_model(self, preferences: Iterable[str], *, avoid: Iterable[str] = ()) -> Optional[str]:
         """The first of ``preferences`` that OpenRouter lists today, skipping ``avoid``. Free
         models come and go, so this reads the public model list (no request quota used)."""
+        listed = self.listed_models(preferences, avoid=avoid)
+        return listed[0] if listed else None
+
+    def listed_models(self, preferences: Iterable[str], *, avoid: Iterable[str] = ()) -> list[str]:
+        """Those of ``preferences`` that OpenRouter lists today as free and that are up right
+        now, in order, skipping ``avoid``."""
         try:
             listed = {m.get("id") for m in self._model_list()}
         except (CouncilLLMError, httpx.HTTPError):
-            return None
+            return []
         skip = set(avoid)
-        return next((m for m in preferences if m in listed and m not in skip and is_free_model(m)), None)
+        wanted = [m for m in dict.fromkeys(preferences) if m in listed and m not in skip and is_free_model(m)]
+        self.check_up(wanted)
+        return [m for m in wanted if self._up.get(m, True)]
+
+    def check_up(self, models: Iterable[str]) -> None:
+        """Read OpenRouter's public status for each model (no key, no request quota): a model
+        is down only if every provider serving it is reported down right now. Anything unclear
+        counts as up. Remembered for this client and its with_model copies."""
+        todo = [m for m in dict.fromkeys(models) if m not in self._up]
+        if not todo:
+            return
+        with ThreadPoolExecutor(max_workers=len(todo)) as pool:
+            for model, up in zip(todo, pool.map(self._is_up, todo)):
+                self._up[model] = up
+        for model in todo:
+            if not self._up[model]:
+                log.info("%s is down right now (OpenRouter's status page), so it is skipped", model)
+
+    def _is_up(self, model: str) -> bool:
+        try:
+            resp = self._http.get(f"{API_BASE}/models/{model.replace(':', '%3A')}/endpoints")
+            endpoints = ((resp.json() or {}).get("data") or {}).get("endpoints") if resp.status_code == 200 else None
+        except (httpx.HTTPError, ValueError, AttributeError):
+            return True
+        if not endpoints:
+            return True
+        return not all(_endpoint_down(e) for e in endpoints)
 
     def list_models(self) -> list[str]:
         """Free models, those that support strict JSON-schema output first."""
@@ -202,7 +239,7 @@ class OpenRouterLLM:
         if "structured_outputs" in params:
             body["response_format"] = {
                 "type": "json_schema",
-                "json_schema": {"name": schema.__name__, "strict": True, "schema": json_schema},
+                "json_schema": {"name": schema.__name__, "strict": True, "schema": strict_schema(json_schema)},
             }
         else:
             if "response_format" in params:
@@ -269,6 +306,19 @@ class OpenRouterLLM:
             raise CouncilLLMError(f"{where}: model returned an empty reply.")
         return content
 
+    def _send(self, body: dict) -> httpx.Response:
+        """POST a chat completion, giving up once the whole request takes longer than
+        REQUEST_DEADLINE_S, however much keep-alive padding arrives meanwhile."""
+        deadline = time.monotonic() + REQUEST_DEADLINE_S
+        with self._http.stream("POST", f"{API_BASE}/chat/completions", json=body, headers=self._headers) as resp:
+            chunks = []
+            for chunk in resp.iter_bytes():
+                chunks.append(chunk)
+                if time.monotonic() > deadline:
+                    raise httpx.ReadTimeout(f"no complete reply after {REQUEST_DEADLINE_S}s")
+            headers = {k: v for k, v in resp.headers.items() if k.lower() not in ("content-encoding", "content-length", "transfer-encoding")}
+            return httpx.Response(resp.status_code, headers=headers, content=b"".join(chunks), request=resp.request)
+
     def _post(self, where: str, body: dict) -> dict:
         for attempt in range(1, self.attempts + 1):
             if self.rate_limiter is not None:
@@ -276,10 +326,10 @@ class OpenRouterLLM:
                 if waited > 1:
                     log.info("%s: waited %.0fs for a request slot", where, waited)
             try:
-                resp = self._http.post(f"{API_BASE}/chat/completions", json=body, headers=self._headers)
+                resp = self._send(body)
             except httpx.TimeoutException as e:
                 raise CouncilLLMError(
-                    f"{where}: OpenRouter did not answer within {REQUEST_TIMEOUT_S}s; the free model may be overloaded."
+                    f"{where}: the model did not finish in time ({e}); the free model may be overloaded."
                 ) from e
             except httpx.TransportError as e:
                 if attempt < self.attempts:
@@ -293,7 +343,7 @@ class OpenRouterLLM:
             if status == 200 and not error:
                 return data
 
-            message = str((error or {}).get("message") or resp.text[:300])
+            message = _error_message(error, resp.text)
             if status == 429:
                 wait = _rate_limit_wait(resp)
                 if _daily_limit(message) or (wait is not None and wait > MAX_RATE_LIMIT_WAIT_S):
@@ -314,6 +364,36 @@ class OpenRouterLLM:
                     continue
             raise CouncilLLMError(f"{where}: OpenRouter error {status}: {message}{_hint(status, message)}")
         raise CouncilLLMError(f"{where}: gave up after {self.attempts} attempts.")
+
+
+def strict_schema(schema: dict) -> dict:
+    """The schema as strict structured output expects it: every object closed with
+    ``additionalProperties: false``. Some providers (e.g. Meta's and Google's for Muse Ember)
+    refuse a strict schema without it. Free-form maps keep their own additionalProperties."""
+    if isinstance(schema, list):
+        return [strict_schema(v) for v in schema]
+    if not isinstance(schema, dict):
+        return schema
+    out = {k: strict_schema(v) for k, v in schema.items()}
+    if "properties" in out and "additionalProperties" not in out:
+        out["additionalProperties"] = False
+    return out
+
+
+def _error_message(error: Optional[dict], text: str) -> str:
+    """OpenRouter's error message. When it is only "Provider returned error", the provider's
+    own reason is in the metadata; add it, shortened, so a failure can be told apart."""
+    if not error:
+        return text[:300]
+    message = str(error.get("message") or text[:300])
+    meta = error.get("metadata") if isinstance(error.get("metadata"), dict) else {}
+    raw = meta.get("raw")
+    if raw:
+        if not isinstance(raw, str):
+            raw = json.dumps(raw)
+        provider = meta.get("provider_name")
+        message += f" ({provider + ': ' if provider else ''}{' '.join(raw.split())[:240]})"
+    return message
 
 
 _THINKING = re.compile(r"<think(?:ing)?>.*?</think(?:ing)?>", re.DOTALL | re.IGNORECASE)
@@ -341,6 +421,17 @@ def extract_json(text: str) -> str:
         return best
     start, end = text.find("{"), text.rfind("}")
     return text[start : end + 1] if start != -1 and end > start else text
+
+
+def _endpoint_down(endpoint: dict) -> bool:
+    """Recent uptime decides when OpenRouter reports it: 0 over the last 5 minutes means every
+    recent request failed, and anything above 0 means it is answering (a negative status can sit
+    alongside 100% uptime). With no recent uptime, a negative status means it is out of rotation."""
+    recent = endpoint.get("uptime_last_5m")
+    if isinstance(recent, (int, float)):
+        return recent == 0
+    status = endpoint.get("status")
+    return isinstance(status, (int, float)) and status < 0
 
 
 def _json_or_empty(resp: httpx.Response) -> dict:

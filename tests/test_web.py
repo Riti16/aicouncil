@@ -279,23 +279,30 @@ def test_members_can_run_on_their_own_models(tmp_path):
 
     run_id = client.post("/api/runs", json={"question": "Should I launch?", "rounds": 1, "compare": False}).json()["id"]
     stream = events(client, f"/api/runs/{run_id}/events")
-    assert stream[0]["member_models"] == {"skeptic": ["other/model:free"]}
+    assert stream[0]["planned_models"] == {"skeptic": "other/model:free"}
     assert stream[0]["models"] == ["other/model:free", "scripted"]
+    assert stream[-1]["member_models"]["skeptic"] == ["other/model:free"]
+    assert stream[-1]["planned_models"] == {"skeptic": "other/model:free"}
     openings = {e["assessment"]["agent_id"]: e["assessment"]["model"] for e in stream if e["type"] == "position" and e["assessment"]["round"] == 0}
     assert openings["skeptic"] == "other/model:free" and openings["optimist"] == "scripted"
 
     replay = events(client, f"/api/saved/{stream[-1]['saved_as']}/events")
     assert replay[0]["member_models"]["skeptic"] == ["other/model:free"]
+    assert replay[0]["planned_models"] == {"skeptic": "other/model:free"}
 
     # Unticked, every member uses the main model.
     run_id = client.post("/api/runs", json={"question": "Should I launch?", "rounds": 0, "compare": False, "mix_models": False}).json()["id"]
-    assert events(client, f"/api/runs/{run_id}/events")[0]["member_models"] == {}
+    assert events(client, f"/api/runs/{run_id}/events")[0]["planned_models"] == {}
 
 
-def openrouter_listing(listed: list[str]) -> OpenRouterLLM:
+def openrouter_listing(listed: list[str], down: tuple[str, ...] = ()) -> OpenRouterLLM:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path.endswith("/models"):
             return httpx.Response(200, json={"data": [{"id": m} for m in listed]})
+        if request.url.path.endswith("/endpoints"):  # OpenRouter's public status for one model
+            model = request.url.path.split("/models/", 1)[1].rsplit("/endpoints", 1)[0].replace("%3A", ":")
+            status = -5 if model in down else 0
+            return httpx.Response(200, json={"data": {"id": model, "endpoints": [{"provider_name": "P", "status": status}]}})
         raise AssertionError("no model calls should be made")
 
     return OpenRouterLLM("nvidia/nemotron-3.5-super-vl:free", api_key="k", http_client=httpx.Client(transport=httpx.MockTransport(handler)))
@@ -303,19 +310,20 @@ def openrouter_listing(listed: list[str]) -> OpenRouterLLM:
 
 def test_mixed_models_and_the_grader_are_picked_from_todays_free_list():
     llm = openrouter_listing(
-        ["nvidia/nemotron-3.5-super-vl:free", "z-ai/glm-5.3:free", "google/gemma-4-26b-a4b-it:free", "recursive/flint-v1.1:free"]
+        ["nvidia/nemotron-3.5-super-vl:free", "z-ai/glm-5.3:free", "google/gemma-4-26b-a4b-it:free", "nvidia/nemotron-3.5-lightning:free"]
     )
     members = default_member_models({}, llm)
-    # The Optimist and the Economist get a later choice; the Customer's model is not listed
-    # today, so it keeps the main one.
+    # The Optimist and the Economist get a later choice; the Customer's models are not listed
+    # today or already taken, so it keeps the main one.
     assert {k: m.model for k, m in members.items()} == {
         "optimist": "google/gemma-4-26b-a4b-it:free",
         "skeptic": "z-ai/glm-5.3:free",
-        "economist": "recursive/flint-v1.1:free",
+        "economist": "nvidia/nemotron-3.5-lightning:free",
     }
     assert members["skeptic"].rate_limiter is llm.rate_limiter
     grader = default_grader({}, llm)
-    assert grader.model == "z-ai/glm-5.3:free" and grader.rate_limiter is llm.rate_limiter
+    assert grader.model == "nvidia/nemotron-3.5-lightning:free" and grader.clients[0].rate_limiter is llm.rate_limiter
+    assert grader.models == ["nvidia/nemotron-3.5-lightning:free", "z-ai/glm-5.3:free", "google/gemma-4-26b-a4b-it:free"]
 
 
 def test_no_two_members_and_no_member_and_the_judge_share_a_model():
@@ -324,14 +332,32 @@ def test_no_two_members_and_no_member_and_the_judge_share_a_model():
     firsts = [models[0] for models in MIXED_MEMBER_MODELS.values()]
     assert len(set(firsts)) == len(firsts) and DEFAULT_OPENROUTER_MODEL not in firsts
 
-    # Flint is not listed and the Optimist already has the Economist's last choice,
+    # Lightning is not listed and the Optimist already has the Economist's last choice,
     # so the Economist keeps the main model rather than sharing the Optimist's.
     llm = openrouter_listing(["nvidia/nemotron-3.5-super-vl:free", "google/gemma-4-26b-a4b-it:free"])
     assert {k: m.model for k, m in default_member_models({}, llm).items()} == {"optimist": "google/gemma-4-26b-a4b-it:free"}
 
     # When it is listed, the Economist gets the strongest free model, which is not the Judge's.
-    llm = openrouter_listing(["nvidia/nemotron-3.5-super-vl:free", "nvidia/nemotron-3-ultra-550b-a55b:free", "recursive/flint-v1.1:free"])
+    llm = openrouter_listing(["nvidia/nemotron-3.5-super-vl:free", "nvidia/nemotron-3-ultra-550b-a55b:free", "nvidia/nemotron-3.5-lightning:free"])
     assert default_member_models({}, llm)["economist"].model == "nvidia/nemotron-3-ultra-550b-a55b:free"
+
+
+def test_a_model_openrouter_reports_down_is_skipped():
+    from ai_council.web.server import main_chain
+
+    every = [
+        "nvidia/nemotron-3.5-super-vl:free", "nvidia/nemotron-3-ultra-550b-a55b:free", "nvidia/nemotron-3.5-lightning:free",
+        "meta/muse-ember-1.1:free", "google/gemma-4-26b-a4b-it:free", "z-ai/glm-5.3:free",
+    ]
+    assert default_member_models({}, openrouter_listing(every))["economist"].model == "nvidia/nemotron-3-ultra-550b-a55b:free"
+    llm = openrouter_listing(every, down=("nvidia/nemotron-3-ultra-550b-a55b:free",))
+    assert default_member_models({}, llm)["economist"].model == "nvidia/nemotron-3.5-lightning:free"
+
+    # The main model has backups; one that is down is left out.
+    main = main_chain(openrouter_listing(every, down=("nvidia/nemotron-3.5-lightning:free",)))
+    assert main.models == ["nvidia/nemotron-3.5-super-vl:free", "meta/muse-ember-1.1:free"]
+    main = main_chain(openrouter_listing(every, down=("nvidia/nemotron-3.5-super-vl:free",)))
+    assert main.models == ["nvidia/nemotron-3.5-lightning:free", "meta/muse-ember-1.1:free"]
 
 
 def test_status_shows_which_model_each_member_will_use(tmp_path):
@@ -376,3 +402,68 @@ def test_the_single_ais_verdict_is_its_most_common_one(votes, picked):
     from ai_council.schemas import VerdictLabel
 
     assert pick_verdict([VerdictLabel(v) for v in votes]) == VerdictLabel(picked)
+
+
+def test_each_member_and_the_grader_fall_back_through_other_free_models():
+    from ai_council.config import MIXED_MEMBER_MODELS
+    from ai_council.eval.live import GRADER_MODELS
+    from ai_council.llm import FallbackLLM
+
+    every = {m for models in MIXED_MEMBER_MODELS.values() for m in models} | set(GRADER_MODELS)
+    llm = openrouter_listing(sorted(every))
+    members = default_member_models({}, llm)
+    own = {k: m.model for k, m in members.items()}
+    assert own == {k: models[0] for k, models in MIXED_MEMBER_MODELS.items()}
+    for agent_id, member in members.items():
+        assert isinstance(member, FallbackLLM)
+        # Its own model first, then the rest of its list; never the main model, never another member's own.
+        assert member.models[0] == own[agent_id]
+        others = set(own.values()) - {own[agent_id]}
+        assert len(member.models) > 1 and not (set(member.models[1:]) & (others | {llm.model}))
+        assert all(c.attempts == 2 and c.rate_limiter is llm.rate_limiter for c in member.clients)
+
+    grader = default_grader({}, llm)
+    assert isinstance(grader, FallbackLLM) and grader.models == [m for m in GRADER_MODELS if m != llm.model]
+
+
+def test_grading_carries_on_when_the_first_grader_model_fails(tmp_path):
+    from ai_council import CouncilLLMError
+    from ai_council.llm import FallbackLLM
+
+    class Busy:
+        model = "busy/grader:free"
+
+        def generate(self, **kw):
+            raise CouncilLLMError("OpenRouter error 429: Provider returned error")
+
+    app, llm = scripted_app(tmp_path, grader_factory=lambda keys, llm: FallbackLLM([Busy(), llm], name="The grader"))
+    client = TestClient(app)
+    run_id = client.post("/api/runs", json={"question": "Should I launch?", "rounds": 1}).json()["id"]
+    stream = events(client, f"/api/runs/{run_id}/events")
+
+    final = stream[-1]["comparison"]
+    assert final["stage"] == "done" and final["error"] is None and final["grader_model"] == "scripted"
+    assert any("The grader: busy/grader:free failed" in e["message"] for e in stream if e["type"] == "log")
+
+
+def test_when_every_grader_model_is_busy_the_grading_waits_and_tries_again(tmp_path, monkeypatch):
+    from ai_council import CouncilLLMError
+    from ai_council.llm import FallbackLLM
+
+    class BusyOnce:
+        model = "busy/grader:free"
+        calls = 0
+
+        def generate(self, **kw):
+            BusyOnce.calls += 1
+            if BusyOnce.calls == 1:
+                raise CouncilLLMError("OpenRouter error 429: temporarily rate-limited upstream")
+            return llm.generate(**kw)
+
+    app, llm = scripted_app(tmp_path, grader_factory=lambda keys, llm: FallbackLLM([BusyOnce()], name="The grader"))
+    client = TestClient(app)
+    run_id = client.post("/api/runs", json={"question": "Should I launch?", "rounds": 1}).json()["id"]
+    stream = events(client, f"/api/runs/{run_id}/events")
+
+    assert stream[-1]["comparison"]["stage"] == "done"
+    assert any("every model is busy" in e["message"] for e in stream if e["type"] == "log")

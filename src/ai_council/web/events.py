@@ -90,6 +90,8 @@ def done_event(result: CouncilResult, saved_as: str | None = None) -> dict:
         "debate": jsonable(result.debate),
         "metrics": jsonable(result.metrics),
         "models": sorted({c.model for c in result.calls}),
+        "member_models": member_models(result),
+        "planned_models": result.planned_models,
         "saved_as": saved_as,
     }
 
@@ -103,6 +105,7 @@ def replay_events(result: CouncilResult, name: str) -> Iterator[tuple[float, dic
         "replay": name,
         "models": sorted({c.model for c in result.calls}),
         "member_models": member_models(result),
+        "planned_models": result.planned_models,
         "rounds": max((a.round for a in result.assessments), default=0),
     }
     yield 0.8, {"type": "frame", "frame": jsonable(result.frame)}

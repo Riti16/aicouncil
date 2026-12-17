@@ -7,6 +7,7 @@ from typing import Callable, Iterable, Mapping, Optional
 
 from pydantic import BaseModel
 
+from . import prompts
 from .agents.specs import COUNCIL_MEMBERS, AgentSpec
 from .config import CouncilConfig
 from .graph import build_council_graph, latest_positions
@@ -39,6 +40,12 @@ class DebateStats(BaseModel):
     claims_withdrawn: int
     stance_changes: int
     unexplained_shifts: int
+    # None in runs recorded before these were counted.
+    full_concessions: Optional[int] = None
+    partial_concessions: Optional[int] = None
+    concessions_without_error: Optional[int] = None  # gave way without naming what the challenge proved wrong
+    points_standing: Optional[int] = None  # claims that survived the debate
+    points_unruled: Optional[int] = None  # of those, how many the Judge did not rule on (added to its uncertainties)
 
 
 class RunMetrics(BaseModel):
@@ -64,6 +71,7 @@ class CouncilResult(BaseModel):
     challenges: list[Challenge] = []
     responses: list[ChallengeResponse] = []
     absences: list[Absence] = []  # steps members missed because their AI model failed
+    planned_models: dict[str, str] = {}  # member id -> its own AI model at the start (with Mix AI models)
     verdict: Verdict
     calls: list[LLMCall]
     debate: DebateStats
@@ -99,6 +107,8 @@ def run_council(
     graph = build_council_graph(
         llm or create_llm(), config, members, research_llm=research_llm, judge_llm=judge_llm, member_llms=member_llms
     )
+    # Read now: a member's model can change during the session if it fails.
+    planned = {agent_id: m.model for agent_id, m in (member_llms or {}).items() if getattr(m, "model", None)}
     inputs = {"question": question.strip(), "context": context}
     run_config: dict = {"recursion_limit": 25 + 8 * config.max_rounds}
     if config.max_concurrency:
@@ -131,9 +141,10 @@ def run_council(
         challenges=challenges,
         responses=responses,
         absences=final.get("absences", []),
+        planned_models=planned,
         verdict=final["verdict"],
         calls=calls,
-        debate=debate_stats(assessments, challenges, responses, evidence),
+        debate=debate_stats(assessments, challenges, responses, evidence, final["verdict"]),
         metrics=RunMetrics(
             llm_calls=len(calls),
             input_tokens=sum(c.input_tokens for c in calls),
@@ -156,8 +167,12 @@ def debate_stats(
     challenges: list[Challenge],
     responses: list[ChallengeResponse],
     evidence: list[Evidence],
+    verdict: Optional[Verdict] = None,
 ) -> DebateStats:
     answered = {r.challenge_id for r in responses}
+    gave_way = [r for r in responses if r.response != ResponseKind.REBUT]
+    standing = prompts.standing_claims(assessments, challenges, responses)
+    ruled = {r.claim_id for r in verdict.claim_rulings} if verdict is not None else set()
     opening = {a.agent_id: a for a in assessments if a.round == 0}
     final = latest_positions(assessments)
     return DebateStats(
@@ -170,6 +185,11 @@ def debate_stats(
         claims_withdrawn=sum(len(a.withdrawn_claim_ids) for a in final),
         stance_changes=sum(a.stance != opening[a.agent_id].stance for a in final if a.agent_id in opening),
         unexplained_shifts=sum(a.unexplained_shift for a in assessments),
+        full_concessions=sum(r.response == ResponseKind.CONCEDE for r in responses),
+        partial_concessions=sum(r.response == ResponseKind.PARTIALLY_CONCEDE for r in responses),
+        concessions_without_error=sum(not r.error_shown.strip() for r in gave_way),
+        points_standing=len(standing),
+        points_unruled=sum(c.id not in ruled for _, c in standing) if verdict is not None else None,
     )
 
 

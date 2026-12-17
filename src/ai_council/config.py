@@ -18,16 +18,23 @@ def data_dir() -> Path:
 
 
 # "Mix AI models": each member runs on a different free model, and none on the main model (the
-# Judge's), so the members do not all share one model's blind spots. The Economist gets the
-# strongest free model for reasoning and maths, because it works through costs and numbers.
-# Each list is in order of preference; a model already taken by another member is skipped. A
-# member whose models are not on OpenRouter today, or fail mid-session, uses the main model.
+# Judge's), so the members do not all share one model's blind spots. The Economist gets a large
+# reasoning model, because it works through costs and numbers.
+# Each list is in order of preference. The first model on OpenRouter today that is up and that no
+# other member has taken is the member's own. Free models are often rate-limited by their
+# provider, so if it fails, the member tries the rest of its list, then the main model and its
+# backups (MAIN_BACKUP_MODELS). Slow models (several minutes a reply) are left out: a request is
+# given up after REQUEST_DEADLINE_S.
 MIXED_MEMBER_MODELS: dict[str, tuple[str, ...]] = {
-    "optimist": ("google/gemma-4-31b-it:free", "google/gemma-4-26b-a4b-it:free"),
-    "skeptic": ("z-ai/glm-5.3:free", "~z-ai/glm-latest:free"),
-    "economist": ("nvidia/nemotron-3-ultra-550b-a55b:free", "recursive/flint-v1.1:free", "google/gemma-4-26b-a4b-it:free"),
-    "customer": ("meta/muse-ember-1.1:free",),
+    "optimist": ("google/gemma-4-31b-it:free", "google/gemma-4-26b-a4b-it:free", "nvidia/nemotron-3.5-lightning:free"),
+    "skeptic": ("z-ai/glm-5.3:free", "nvidia/nemotron-3.5-lightning:free", "google/gemma-4-26b-a4b-it:free"),
+    "economist": ("nvidia/nemotron-3-ultra-550b-a55b:free", "nvidia/nemotron-3.5-lightning:free", "google/gemma-4-26b-a4b-it:free"),
+    "customer": ("meta/muse-ember-1.1:free", "nvidia/nemotron-3.5-lightning:free", "google/gemma-4-26b-a4b-it:free"),
 }
+
+# If the main model fails (it frames the question, rules as the Judge and is the single AI),
+# these take over, in order, for the rest of the session.
+MAIN_BACKUP_MODELS: tuple[str, ...] = ("nvidia/nemotron-3.5-lightning:free", "meta/muse-ember-1.1:free")
 
 
 @dataclass(frozen=True)

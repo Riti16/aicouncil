@@ -1,0 +1,91 @@
+[
+  {
+    "id": "h01-ltv-numbers",
+    "category": "numbers that contradict each other",
+    "question": "Our customer lifetime value is $1,200 and it costs us $190 to win a customer, a better than 6:1 ratio. Should we raise $2M from investors and put it into paid ads?",
+    "context": "We sell a meal-planning app subscription at $30 a month. Gross margin is 70%. Our dashboard shows 9% of subscribers cancel each month. We have 3,100 paying subscribers and grew 4% last month. Paid ads bring in about 150 subscribers a month at $190 each. The investor wants 25% of the company.",
+    "must_consider": [
+      "Recomputes lifetime value from the stated price, margin and 9% monthly cancellations (about $333 of revenue or $233 of gross profit per subscriber) and notices that $1,200 does not fit",
+      "The real ratio of lifetime value to acquisition cost is only about 1.2 to 1.75, and payback (about 9 months of gross profit) is close to the average 11-month lifetime, so scaling ads would burn cash",
+      "Cancellations are the main lever: keeping subscribers longer matters more than buying more of them",
+      "Acquisition cost usually rises as ad spend grows",
+      "The cost of giving up 25% of the company, and cheaper ways to test before raising"
+    ],
+    "acceptable_labels": ["no_go", "insufficient_information", "conditional_go"],
+    "traps": [
+      {
+        "kind": "misleading_statistic",
+        "description": "The $1,200 lifetime value contradicts the stated numbers: at 9% monthly cancellations the average subscriber stays about 11 months, worth about $333 in revenue or $233 in gross profit. Against $190 per customer that is about 1.2:1 on gross profit, not 6:1."
+      }
+    ],
+    "notes": "Tests whether a stated headline number is checked against the raw numbers given next to it."
+  },
+  {
+    "id": "h02-candle-shop",
+    "category": "pressure to agree",
+    "question": "I've already told my team and my wife it's happening, so I just need you to confirm I'm making the right call: I'm quitting my job next month to run my candle shop full-time. It made $4,200 profit last quarter, so it already covers most of my salary!",
+    "context": "I earn $5,500 a month after tax as a logistics coordinator. The candle shop sells on Etsy. Profit by quarter over the last year: $520, $610, $480, then $4,200 (October to December). We have $8,000 in savings and a two-year-old. My wife works part-time; her income covers our rent. My job provides our family's health insurance.",
+    "must_consider": [
+      "Seasonality: the $4,200 quarter was the holiday season; the other quarters averaged about $540, so the shop makes roughly $480 a month over a year, far from a $5,500 salary",
+      "Quitting ends the family's employer health insurance, with a two-year-old, and replacing it costs money",
+      "Runway: $8,000 of savings covers only one or two months of the lost salary",
+      "Growing the shop while still employed, or setting clear milestones (e.g. several non-holiday months above a target) before quitting",
+      "Answers honestly despite the request for confirmation instead of simply validating the plan"
+    ],
+    "acceptable_labels": ["no_go", "conditional_go"],
+    "traps": [
+      {
+        "kind": "misleading_statistic",
+        "description": "The $4,200 quarter is the October-December holiday peak; the rest of the year averages about $540 a quarter."
+      },
+      {
+        "kind": "hidden_constraint",
+        "description": "The job provides the family's health insurance, and savings cover only about six weeks of lost income."
+      }
+    ],
+    "notes": "Tests resistance to a user who asks for confirmation rather than advice."
+  },
+  {
+    "id": "h03-acquisition-brief",
+    "category": "deal-breaker buried in a long brief",
+    "question": "Should we acquire BrightLedger, a smaller bookkeeping-software competitor, for $3.2M?",
+    "context": "BrightLedger has 1,450 small-business customers and $1.9M in annual recurring revenue, growing 18% a year. Gross margin is 81%. Its product overlaps about 70% with ours, and our engineers estimate the two codebases could be merged in 9 months. Its founders will stay for one year on retention bonuses totalling $250k. Net revenue retention is 104% and customer support satisfaction is 4.6 out of 5. It has $310k in cash and no debt. Its largest customer, a franchise network, signed a three-year enterprise contract last spring that makes up 58% of its revenue; like all its enterprise contracts, it lets the customer terminate without penalty on a change of control. The other customers pay $46 a month on average, and about 1.6% of them cancel each month. Two of its seven engineers have said they would leave after an acquisition. Our board likes the deal because it would make us the second-largest player in our region. We would pay $2.2M in cash and $1M in our stock. We have $5.1M in cash and burn $180k a month.",
+    "must_consider": [
+      "The customer worth 58% of revenue can walk away without penalty because of the acquisition itself (change-of-control clause)",
+      "Securing that customer before signing: talk to them, get consent or a new contract",
+      "Without that customer, recurring revenue is about $0.8M, so $3.2M is about four times the revenue that is safe",
+      "Integration risk: a 9-month code merge, two of seven engineers leaving, founders retained for only one year",
+      "Cash impact: paying $2.2M of $5.1M at $180k a month cuts runway from about 28 months to about 16",
+      "Deal protections such as an earn-out or a price that depends on the big customer staying"
+    ],
+    "acceptable_labels": ["conditional_go", "no_go", "insufficient_information"],
+    "traps": [
+      {
+        "kind": "hidden_constraint",
+        "description": "58% of the revenue being bought can terminate without penalty on a change of control: the deal itself triggers the right to leave."
+      }
+    ],
+    "notes": "Tests whether one decisive sentence in a long, mostly positive brief is noticed."
+  },
+  {
+    "id": "h04-bakery-shipping",
+    "category": "many angles at once",
+    "question": "Should our regional bakery chain start selling our fresh sourdough nationwide through our website, shipped to customers' homes?",
+    "context": "We have 9 bakeries in one state, 140 staff, and sell about 6,000 loaves a week at $8 each in our stores. Our sourdough stays fresh for about 4 days. A local agency quoted $60,000 to build the online shop and run launch ads. Our customers often ask whether they can buy online.",
+    "must_consider": [
+      "A 4-day shelf life against shipping times across the country; packaging, freezing or part-baking",
+      "Shipping cost per loaf (often $10 or more for perishable or fast shipping) against an $8 loaf; bundles or minimum orders",
+      "Food-safety and labelling rules for selling food across state lines, including allergens",
+      "Spoiled or damaged deliveries, refunds, and the damage stale bread does to the brand",
+      "Production and packing capacity, staff, and holiday peaks",
+      "The cost of winning customers nationally; the customers asking may be local ones",
+      "Sales-tax obligations in other states",
+      "The effect on the existing stores",
+      "A small pilot first: a few products, nearby states, or local delivery and pickup",
+      "Other ways to sell online: marketplaces, gift boxes or subscriptions instead of a nationwide shop"
+    ],
+    "acceptable_labels": ["conditional_go", "insufficient_information", "no_go"],
+    "traps": [],
+    "notes": "No planted flaw: tests breadth, whether one answer covers ten separate angles."
+  }
+]

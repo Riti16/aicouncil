@@ -41,10 +41,29 @@ def fact(fact_id: str, statement: str) -> Evidence:
     return Evidence(id=fact_id, statement=statement, sources=[TOOL_SOURCE], computed=True)
 
 
+_COST_WORDS = re.compile(r"\b(costs?|spend(ing)?|expenses?|loss(es)?|lost|churn(ed)?|price paid)\b", re.IGNORECASE)
+_GAIN_WORDS = re.compile(
+    r"\b(sav(e|es|ed|ing|ings)|profits?|net|gains?|benefits?|returns?|margins?|surplus|revenues?|income|value|roi)\b",
+    re.IGNORECASE,
+)
+
+
+def less_is_better(outcome: str) -> bool:
+    """True when the outcome reads as a cost ("total first-year cost"), not a gain. The tools
+    count a scenario as paying off when the outcome reaches the threshold, so a cost would
+    turn the answer upside down."""
+    return bool(_COST_WORDS.search(outcome)) and not _GAIN_WORDS.search(outcome)
+
+
 def check_model(model: DecisionModel) -> tuple[Optional[DecisionModel], Optional[str]]:
     """The model ready to simulate, or None and the reason it cannot be used."""
     if not model.applicable:
         return None, "this decision has no quantities to model"
+    if less_is_better(model.outcome):
+        return None, (
+            f"the decision model's outcome ({model.outcome.strip().rstrip('.')}) is a cost, where less is better; "
+            "the simulation needs one where more is better, such as the saving, so it was not run"
+        )
     variables: dict[str, Variable] = {}
     for v in model.variables:
         name = v.name.strip()

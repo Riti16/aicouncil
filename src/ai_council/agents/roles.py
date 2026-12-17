@@ -15,6 +15,7 @@ from ..schemas import (
     AssessmentOutput,
     Challenge,
     ChallengeResponse,
+    Claim,
     CrossExaminationOutput,
     Evidence,
     FrameOutput,
@@ -302,4 +303,16 @@ class Judge:
             node=self.node,
         )
         verdict = result.output.model_copy(update={"confidence": _clamp01(result.output.confidence)})
-        return verdict, result.call
+        return keep_standing_points(verdict, prompts.standing_claims(assessments, challenges, responses)), result.call
+
+
+def keep_standing_points(verdict: Verdict, standing: list[tuple[str, Claim]]) -> Verdict:
+    """Nothing the council established is dropped silently: a point that survived the debate and
+    got no ruling from the Judge is added to the verdict's uncertainties, marked as not weighed.
+    The wording names no member, so graded answers stay blind to which system wrote them."""
+    ruled = {r.claim_id for r in verdict.claim_rulings}
+    missed = [f"Not weighed in this verdict: {c.statement}" for _, c in standing if c.id not in ruled]
+    if not missed:
+        return verdict
+    log.info("The Judge left %d surviving point(s) unruled; added them to the uncertainties", len(missed))
+    return verdict.model_copy(update={"uncertainties": [*verdict.uncertainties, *missed]})

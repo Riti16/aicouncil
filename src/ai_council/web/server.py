@@ -37,7 +37,7 @@ from pydantic import BaseModel, Field, ValidationError
 from ..agents.specs import COUNCIL_MEMBERS
 from ..config import MAX_DEBATE_ROUNDS, CouncilConfig, data_dir
 from ..council import CouncilResult, estimate_calls, load_council_result, run_council
-from ..config import MIXED_MEMBER_MODELS
+from ..config import MAIN_BACKUP_MODELS, MIXED_MEMBER_MODELS
 from ..eval.live import GRADER_MODELS, LiveComparison, LiveGrader, grading_calls
 from ..eval.report import summarize
 from ..eval.runner import EvalStore
@@ -46,6 +46,7 @@ from ..llm import (
     DEFAULT_GEMINI_MODEL,
     DEFAULT_OPENROUTER_MODEL,
     CouncilLLMError,
+    FallbackLLM,
     GeminiLLM,
     LLMClient,
     OpenRouterLLM,
@@ -126,25 +127,50 @@ def default_llms(keys: Keys) -> tuple[LLMClient, Optional[LLMClient]]:
 
 def default_grader(keys: Keys, llm: LLMClient) -> LLMClient:
     """The model that grades live answers: on OpenRouter, a different model from the one that
-    wrote both final answers (same key, same free daily allowance); otherwise the council's own."""
+    wrote both final answers (same key, same free daily allowance); otherwise the council's own.
+    If the grader fails (free models are often rate-limited by their provider), the next model
+    on the list takes over."""
     if isinstance(llm, OpenRouterLLM):
-        model = llm.pick_model(GRADER_MODELS, avoid=[llm.model])
-        if model:
-            return llm.with_model(model)
+        listed = llm.listed_models(GRADER_MODELS, avoid=[llm.model])
+        if len(listed) == 1:
+            return llm.with_model(listed[0])
+        if listed:
+            return FallbackLLM([llm.with_model(m, attempts=2) for m in listed], name="The grader")
     return llm
+
+
+def main_chain(llm: LLMClient) -> LLMClient:
+    """The main model (framing, the Judge, the single AI) with MAIN_BACKUP_MODELS behind it: if it
+    fails, the next takes over for the rest of the session. Members fall back to this chain too.
+    A model OpenRouter reports as down right now is left out."""
+    if not isinstance(llm, OpenRouterLLM):
+        return llm
+    models = llm.listed_models([llm.model, *MAIN_BACKUP_MODELS])
+    if not models or models == [llm.model]:
+        return llm
+    # The first model is retried less when others stand behind it, so a busy one is left sooner.
+    return FallbackLLM([llm.with_model(m, attempts=3 if m == llm.model else 2) for m in models], name="The main model")
 
 
 def default_member_models(keys: Keys, llm: LLMClient) -> dict[str, LLMClient]:
     """A different free model for each member when the council runs on OpenRouter, never the
     main model and never one another member already has. A member whose preferred models are
-    not listed today, or are taken, keeps the main model."""
+    not listed today, or are taken, keeps the main model. Each member's other listed models
+    are its fallbacks, in order, before the main model (which the member falls back to itself)."""
     if not isinstance(llm, OpenRouterLLM):
         return {}
-    chosen = {}
+    own: dict[str, str] = {}
     for agent_id, preferences in MIXED_MEMBER_MODELS.items():
-        model = llm.pick_model(preferences, avoid=[llm.model, *(m.model for m in chosen.values())])
+        model = llm.pick_model(preferences, avoid=[llm.model, *own.values()])
         if model:
-            chosen[agent_id] = llm.with_model(model, attempts=2)  # it has a fallback: give up sooner
+            own[agent_id] = model
+    names = {m.id: m.name for m in COUNCIL_MEMBERS}
+    chosen: dict[str, LLMClient] = {}
+    for agent_id, model in own.items():
+        # A fallback may be shared with another member; it is only used when this one's own fails.
+        others = [m for m in llm.listed_models(MIXED_MEMBER_MODELS[agent_id], avoid=[llm.model, *own.values()])]
+        chain = [llm.with_model(m, attempts=2) for m in [model, *others]]  # each has a fallback: give up sooner
+        chosen[agent_id] = chain[0] if len(chain) == 1 else FallbackLLM(chain, name=names.get(agent_id, agent_id))
     return chosen
 
 
@@ -231,15 +257,16 @@ def create_app(
         logger.addHandler(handler)
         logger.setLevel(logging.INFO)
         live = None
+        main = main_chain(llm)
         if grader is not None:  # the single AI answers and the checklist is written while the council works
-            live = LiveGrader(llm, grader, req.question, req.context, on_update=lambda c: push(run, compare_event(c)))
+            live = LiveGrader(main, grader, req.question, req.context, on_update=lambda c: push(run, compare_event(c)))
             live.start()
         try:
             config = CouncilConfig(max_rounds=req.rounds, research=req.research)
             result = run_council(
                 req.question,
                 context=req.context,
-                llm=llm,
+                llm=main,
                 config=config,
                 research_llm=research_llm if req.research else None,
                 member_llms=member_llms,
@@ -286,7 +313,7 @@ def create_app(
             "question": req.question,
             "context": req.context,
             "models": sorted({getattr(m, "model", "?") for m in [llm, *member_llms.values()]}),
-            "member_models": {agent_id: [getattr(m, "model", "?")] for agent_id, m in member_llms.items()},
+            "planned_models": {agent_id: getattr(m, "model", "?") for agent_id, m in member_llms.items()},
             "rounds": req.rounds,
             "compare": req.compare,
         })

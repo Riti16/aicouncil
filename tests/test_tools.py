@@ -292,3 +292,33 @@ def test_old_saved_sessions_still_load():
     result = load_council_result(sample.read_text())
     assert result.numbers is None and result.facts == []
     assert result.frame.decision_model.applicable is False
+
+
+@pytest.mark.parametrize(
+    "outcome, simulated",
+    [
+        ("first-year profit", True),
+        ("Net first-year savings from the AI agent", True),
+        ("Total first-year cost of using the AI for first-line support", False),
+        ("customers lost per year", False),
+    ],
+)
+def test_only_an_outcome_where_more_is_better_is_simulated(outcome, simulated):
+    # The tools count a scenario as paying off when the outcome reaches the threshold, so a
+    # cost would turn the answer upside down: it is refused rather than reported backwards.
+    model, note = check_model(profit_model(outcome=outcome))
+    assert (model is not None) == simulated
+    if not simulated:
+        assert "more is better" in note
+
+
+def test_a_thesis_must_state_a_position_not_ask_a_question():
+    from pydantic import ValidationError
+
+    from ai_council.schemas import AssessmentOutput
+
+    fields = dict(claims=[], risks=[], conditions=[], would_change_my_mind=[], open_questions=[],
+                  recommendation="Run a pilot first.", stance="conditional", confidence=0.7, estimates=[])
+    with pytest.raises(ValidationError, match="not ask a question"):
+        AssessmentOutput(thesis="Replace humans with AI?", **fields)
+    assert AssessmentOutput(thesis="Do not replace the team yet.", **fields).thesis.startswith("Do not")

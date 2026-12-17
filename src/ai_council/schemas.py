@@ -20,7 +20,7 @@ import re
 from enum import Enum
 from typing import Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class ClaimType(str, Enum):
@@ -139,7 +139,12 @@ class DecisionModel(BaseModel):
             "outcome (money, time, users, error rate). False for matters of taste, values or ethics."
         )
     )
-    outcome: str = Field(description="What the formula computes, e.g. 'first-year profit'. Empty if not applicable.")
+    outcome: str = Field(
+        description=(
+            "What the formula computes, where more is better, e.g. 'first-year profit' or 'yearly savings'. "
+            "Never a cost: write the saving instead (today's cost minus the new cost). Empty if not applicable."
+        )
+    )
     unit: str = Field(description="Unit of the outcome, e.g. USD. Empty if not applicable.")
     formula: str = Field(
         description=(
@@ -260,10 +265,23 @@ CONFIDENCE_HELP = (
 )
 
 
+def _position_not_question(thesis: str) -> str:
+    """A thesis must say what the member thinks. A model sometimes returns the question back
+    ("Replace humans with AI?"); rejecting it makes the client ask the model to repair it."""
+    if thesis.strip().endswith("?"):
+        raise ValueError("The thesis must state your position (what should be done and why), not ask a question.")
+    return thesis
+
+
 class AssessmentOutput(BaseModel):
     """What a council member returns for one round."""
 
-    thesis: str = Field(description="Your position in two or three sentences.")
+    thesis: str = Field(description="Your position in two or three sentences: a statement, not a question.")
+
+    @field_validator("thesis")
+    @classmethod
+    def _thesis_states_a_position(cls, v: str) -> str:
+        return _position_not_question(v)
     claims: list[ClaimOutput] = Field(description="Three to six claims that carry your argument, strongest first.")
     risks: list[str] = Field(description="Risks you see from your perspective.")
     conditions: list[str] = Field(description="What would have to be true for your recommendation to hold.")
@@ -480,11 +498,19 @@ class ChallengeResponseOutput(BaseModel):
             "partially_concede = part of it holds; concede = it proves a real error in your claim."
         )
     )
+    error_shown: str = Field(
+        description=(
+            "Only when you concede or partially concede: the specific fact, number or step in your claim that the "
+            "challenge proves wrong, and what shows it (the user's context, an evidence id or the arithmetic). "
+            "Leave empty when you rebut."
+        )
+    )
 
 
 class ChallengeResponse(ChallengeResponseOutput):
     responder: str
     round: int
+    error_shown: str = ""  # sessions saved before this field existed have none
 
 
 class Absence(BaseModel):
@@ -502,12 +528,17 @@ class RevisionFollowUp(BaseModel):
     its position blank."""
 
     responses: list[ChallengeResponseOutput] = Field(description="One response per challenge listed as still unanswered.")
-    thesis: str = Field(description="Your position after this round, in one or two full sentences.")
+    thesis: str = Field(description="Your position after this round, in one or two full sentences: a statement, not a question.")
     recommendation: str = Field(description="What you now advise, in full sentences.")
     stance: Stance = Field(description=STANCE_HELP)
     confidence: float = Field(description=CONFIDENCE_HELP)
     revision_note: str = Field(description="What you changed and why, citing challenge ids, or why you changed nothing.")
     persuaded_by: list[str] = Field(description="Ids of the challenges that changed your stance or claims. Empty if none did.")
+
+    @field_validator("thesis")
+    @classmethod
+    def _thesis_states_a_position(cls, v: str) -> str:
+        return v if is_placeholder(v) else _position_not_question(v)
 
 
 # Free models sometimes fill a field with "..." or a stub instead of writing it out.
@@ -565,6 +596,11 @@ class RevisionOutput(BaseModel):
         )
     )
 
+    @field_validator("thesis")
+    @classmethod
+    def _thesis_states_a_position(cls, v: str) -> str:
+        return v if is_placeholder(v) else _position_not_question(v)
+
 
 # --------------------------------------------------------------------------- #
 # Judge
@@ -611,7 +647,10 @@ class Verdict(BaseModel):
     confidence: float = Field(description="Confidence in the verdict, between 0.0 and 1.0.")
     argument_evaluations: list[ArgumentEvaluation] = Field(description="One entry per council member.")
     claim_rulings: list[ClaimRuling] = Field(
-        description="Rulings on the claims that mattered most, including any you reject as unsupported."
+        description=(
+            "One ruling for every point still standing after the debate (they are listed for you), plus any other "
+            "claim you reject as unsupported."
+        )
     )
     key_risks: list[RiskAssessment]
     trade_offs: list[str]

@@ -8,18 +8,21 @@ from typing import Mapping, Optional
 from .base import (
     PRICING,
     CouncilLLMError,
+    FallbackLLM,
     LLMClient,
     LLMResult,
     RateLimiter,
     ResearchResult,
     SupportsResearch,
     estimate_cost,
+    retry_when_busy,
 )
 from .claude import DEFAULT_CLAUDE_MODEL, AnthropicLLM
+from .claude_code import DEFAULT_CLAUDE_CODE_MODEL, ClaudeCodeLLM
 from .gemini import DEFAULT_GEMINI_MODEL, GeminiLLM
 from .openrouter import DEFAULT_OPENROUTER_MODEL, OpenRouterLLM, free_quota_reset, is_free_model, until_reset
 
-PROVIDERS = ("openrouter", "gemini", "anthropic")
+PROVIDERS = ("openrouter", "gemini", "anthropic", "claude-code")
 
 
 def detect_provider(env: Mapping[str, str] = os.environ) -> str:
@@ -54,15 +57,20 @@ def create_llm(
         return GeminiLLM(model or DEFAULT_GEMINI_MODEL, api_key=api_key, requests_per_minute=requests_per_minute)
     if provider == "anthropic":
         return AnthropicLLM(model or DEFAULT_CLAUDE_MODEL)
+    if provider == "claude-code":  # your Claude subscription through the claude CLI; never auto-detected
+        return ClaudeCodeLLM(model or DEFAULT_CLAUDE_CODE_MODEL)
     raise ValueError(f"Unknown provider {provider!r}; choose one of {PROVIDERS}.")
 
 
 __all__ = [
     "AnthropicLLM",
+    "ClaudeCodeLLM",
     "CouncilLLMError",
     "DEFAULT_CLAUDE_MODEL",
+    "DEFAULT_CLAUDE_CODE_MODEL",
     "DEFAULT_GEMINI_MODEL",
     "DEFAULT_OPENROUTER_MODEL",
+    "FallbackLLM",
     "GeminiLLM",
     "OpenRouterLLM",
     "is_free_model",
@@ -76,4 +84,5 @@ __all__ = [
     "create_llm",
     "detect_provider",
     "estimate_cost",
+    "retry_when_busy",
 ]

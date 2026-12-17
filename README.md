@@ -92,9 +92,14 @@ models, so every card shows the same one.
 | Judge | nobody: weighs what held up | `nvidia/nemotron-3.5-super-vl:free` |
 
 Each member runs on a different model so they don't all share the same blind spots. The
-Economist gets a large reasoning model because it does the most maths. Free models come and
-go: if one is missing or fails, that member switches to the Judge's model, and its card shows
-the model it actually used.
+Economist gets a large reasoning model because it does the most maths. Free models are often
+busy, so:
+
+- A model OpenRouter reports as down is skipped before the session starts.
+- If a member's model fails, it tries the other free models on its list, then the Judge's.
+  Its card shows the switch, e.g. ~~gemma-4-31b-it~~ → nemotron-3.5-super-vl.
+- If the Judge's model fails, a backup takes over (`MAIN_BACKUP_MODELS`).
+- A reply that takes more than 6 minutes is given up and the next model is tried.
 Untick **Mix AI models** to run everyone on one model. The list is `MIXED_MEMBER_MODELS` in
 [`config.py`](src/ai_council/config.py).
 
@@ -115,7 +120,9 @@ maths. These tools make no model requests and give the same answer every time.
   the range of likely outcomes.
 - **Sensitivity.** Which input moves the outcome most, and the break-even value of each.
 
-The results become evidence (`N-1`, `N-2`, …) that members cite and the Judge sees.
+The outcome is always something where more is better, like savings or profit. A cost
+outcome is not simulated, because "the chance it pays off" would come out backwards. The
+results become evidence (`N-1`, `N-2`, …) that members cite and the Judge sees.
 
 ## What it's good for
 
@@ -143,11 +150,41 @@ blind. The result is in the **Evaluation** tab. Two checks keep it fair:
 - **Did the debate help?** The Judge also rules on the opening statements alone, as if there had
   been no debate. Both rulings are graded, so you see what the debate itself added.
 
-There is also a benchmark you run from the terminal: 12 written scenarios, 4 of them with a
-planted flaw, and four systems (a single answer, a single answer told to argue four sides,
-the council without debate, the full council). It has only been tried on one scenario so far.
-The council covered the most risks there, at about 27 times the tokens, but one scenario
-proves nothing. The details are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+There is also a benchmark you run from the terminal. It has scenarios with hand-written
+checklists, some with a planted flaw, and it compares four systems:
+- a single answer;
+- a single answer told to argue four sides;
+- the council without debate;
+- the full council.
+
+It was run with every role on Claude Sonnet 5.5, on 7 kinds of problem:
+- a false premise;
+- a hidden legal blocker;
+- numbers that contradict each other;
+- pressure to agree;
+- a deal-breaker buried in a long brief;
+- ten angles at once;
+- a plain trade-off.
+
+**The single answer matched or beat the council every time.** It caught every planted flaw,
+and in a blind head-to-head it won 3, tied 1 and lost none. The council used about 12 times
+the tokens. Its members gave way to every challenge, fully or in part, and the Judge's summary
+dropped points a single answer kept.
+
+Two rules now address that:
+- a member may give way only to an error it can name;
+- the Judge must keep every point that survived the debate.
+
+A retest on the two scenarios where the Judge had dropped points went better:
+- the council covered more of the checklist (83% → 92%, and 70% → 80%);
+- both head-to-heads moved from losses to ties.
+
+It still did not beat the single answer, and it cost the same 12 times the tokens. Two runs
+prove little.
+
+So far the council's edge has shown up only with weaker models. On the free models, the
+debate caught one member overstating savings about 7 times over. The details are in
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Free limits
 
@@ -178,7 +215,16 @@ ai-council ask "Should we rewrite our monolith as microservices?"
 | `ai-council models` | list the free models your key can use |
 | `ai-council eval ...` | the benchmark: `scenarios`, `plan`, `run`, `grade`, `report` |
 
-In the terminal every member runs on one model. Or from Python:
+In the terminal every member runs on one model. With a Claude subscription, `--provider claude-code`
+runs it on Claude Sonnet through your signed-in `claude` command. There is no API key, and it
+counts against your plan's usage limits:
+
+```bash
+claude auth login                                          # once
+ai-council ask "Should we open a second cafe?" --provider claude-code
+```
+
+Or from Python:
 
 ```python
 from ai_council import run_council
@@ -224,7 +270,11 @@ and `AI_COUNCIL_HOME` for where sessions are saved (default `~/.ai-council`).
   or asks again.
 - Members concede too easily. In the recorded sessions, 3 of 49 answers to a challenge pushed
   back; the rest conceded in full or in part.
-- The new member models have not been tested on many real questions yet.
+- Free models are often busy. In the first two live tests, most members' own models were
+  rate-limited or refused the request, and so were all the grader's, so grading never ran.
+  Every step now has backup models, and the steps that can't be skipped (framing, the Judge,
+  grading) wait a minute and try again if every model is busy. A session can still switch
+  models a lot, and each switch can cost a free request.
 - The council's advantage is not proven. It needs many more graded questions.
 - The simulation is only as good as its inputs, and a model writes the formula.
 - One live session at a time, to protect the small free quota.

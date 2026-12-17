@@ -81,7 +81,15 @@ def test_judge_sees_evidence_debate_and_what_was_withdrawn(llm):
     assert "[E-1] Churn for AI apps is high." in judge.prompt
     for c in result.challenges:
         assert f"[{c.id}]" in judge.prompt
-    assert "concedes: because" in judge.prompt
+    assert "concedes (error shown: the figure was wrong): because" in judge.prompt
+    standing = judge.prompt.split("<points_still_standing>", 1)[1].split("</points_still_standing>", 1)[0]
+    for prefix in ("OPT", "SKE", "ECO", "CUS"):
+        assert f"[{prefix}-2]" in standing and f"[{prefix}-1]" not in standing  # withdrawn claims are out
+    assert result.debate.points_standing == 4
+    ruled = {r.claim_id for r in result.verdict.claim_rulings}
+    unruled = [i for i in ("OPT-2", "SKE-2", "ECO-2", "CUS-2") if i not in ruled]
+    assert result.debate.points_unruled == len(unruled)
+    assert sum(u.startswith("Not weighed in this verdict:") for u in result.verdict.uncertainties) == len(unruled)
     # The scripted debate withdraws claim 1 of every member; claim 2 still stands.
     withdrawn_section = judge.prompt.split("<withdrawn_claims>", 1)[1].split("</withdrawn_claims>", 1)[0]
     for prefix in ("OPT", "SKE", "ECO", "CUS"):

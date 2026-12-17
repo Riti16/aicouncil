@@ -79,7 +79,13 @@ def rebut_everything(agent_id: str, challenge_ids: list[str], targets: list[str]
 
 def revision(*, responses=(), withdrawn=(), persuaded_by=(), stance=Stance.CONDITIONAL, amended=(), new=(), estimates=()):
     return RevisionOutput(
-        responses=[ChallengeResponseOutput(challenge_id=cid, response=kind, reasoning="because") for cid, kind in responses],
+        responses=[
+            ChallengeResponseOutput(
+                challenge_id=cid, response=kind, reasoning="because",
+                error_shown="" if kind == ResponseKind.REBUT else "the figure was wrong",
+            )
+            for cid, kind in responses
+        ],
         withdrawn_claim_ids=list(withdrawn),
         amended_claims=list(amended),
         new_claims=list(new),
@@ -106,6 +112,15 @@ def claim(statement: str, evidence_ids: Optional[list[str]] = None) -> ClaimOutp
         source=None,
         confidence=0.5,
     )
+
+
+
+@pytest.fixture(autouse=True)
+def no_waiting_when_busy(monkeypatch):
+    """Steps that wait a minute before trying busy models again do not wait in tests."""
+    from ai_council.llm import base
+
+    monkeypatch.setattr(base, "BUSY_PAUSE_S", 0)
 
 
 @dataclass
@@ -186,7 +201,7 @@ class ScriptedLLM:
             asked = prompt.split("<follow_up>", 1)[1]
             output = RevisionFollowUp(
                 responses=[
-                    ChallengeResponseOutput(challenge_id=cid, response=ResponseKind.REBUT, reasoning="answered on follow-up")
+                    ChallengeResponseOutput(challenge_id=cid, response=ResponseKind.REBUT, reasoning="answered on follow-up", error_shown="")
                     for cid in dict.fromkeys(re.findall(r"(CH\d+-[A-Z]+-\d+)", asked))
                 ],
                 thesis="follow-up thesis",

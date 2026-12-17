@@ -70,6 +70,8 @@ def summarize(
         debates = [r.debate for r in ok if r.debate is not None and r.debate.challenges]
         conceded = sum(d.concessions for d in debates)
         rebutted = sum(d.rebuttals for d in debates)
+        split = [d for d in debates if d.full_concessions is not None]  # runs recorded since the split
+        ruled = [d for d in split if d.points_unruled is not None]
 
         def avg(metric: str) -> Optional[float]:
             vals = list(scenario_scores[arm].get(metric, {}).values())
@@ -95,6 +97,9 @@ def summarize(
             "decision_words": round(mean(g.decision_words for g in gs)) if gs else None,
             "concession_rate": round(conceded / (conceded + rebutted), 3) if conceded + rebutted else None,
             "stance_changes_per_run": round(mean(d.stance_changes for d in debates), 2) if debates else None,
+            "full_concession_rate": _share(split, "full_concessions"),
+            "concessions_without_error": sum(d.concessions_without_error for d in split) if split else None,
+            "points_unruled_per_run": round(mean(d.points_unruled for d in ruled), 2) if ruled else None,
         }
 
     paired: dict[str, dict[str, dict]] = {}
@@ -163,7 +168,10 @@ def render_markdown(summary: dict) -> str:
         ("Seconds per run", "seconds_per_run"),
         ("Cost per run (USD)", "cost_per_run_usd"),
         ("Decision length (words)", "decision_words"),
-        ("Concession rate in debate", "concession_rate"),
+        ("Concession rate in debate (full or partial)", "concession_rate"),
+        ("Full concession rate", "full_concession_rate"),
+        ("Concessions that named no error", "concessions_without_error"),
+        ("Surviving points the Judge skipped, per run", "points_unruled_per_run"),
     ]
     out = ["# AI Council evaluation", ""]
     reviewed, total = summary["scenarios_reviewed"], summary["scenarios_total"]
@@ -201,3 +209,8 @@ def render_markdown(summary: dict) -> str:
         for pair, tally in summary["head_to_head"].items():
             out.append(f"- {pair}: " + ", ".join(f"{k} {v}" for k, v in tally.items()))
     return "\n".join(out) + "\n"
+
+
+def _share(debates: list, field: str) -> Optional[float]:
+    answered = sum(d.concessions + d.rebuttals for d in debates)
+    return round(sum(getattr(d, field) for d in debates) / answered, 3) if answered else None

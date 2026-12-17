@@ -19,7 +19,8 @@ function fresh() {
     // progress: research finished, challengers heard per round, last closed round, round being revised, timing
     researched: false, crossed: {}, closed: -1, revising: 0, startedAt: null, endedAt: null, failed: false,
     compare: null, // the live grading against a single AI, when the session has one
-    memberModels: {}, // member id -> AI model(s) it runs on
+    memberModels: {}, // member id -> AI model(s) it actually used, in order
+    plannedModels: {}, // member id -> its own model (with Mix AI models); differs if that one failed
     absent: {}, // member id -> the last step it missed because its AI model failed
   };
 }
@@ -338,6 +339,7 @@ function handle(ev) {
       state.replay = ev.replay ?? null;
       state.rounds = ev.rounds ?? null;
       state.memberModels = ev.member_models || {};
+      state.plannedModels = ev.planned_models || {};
       state.startedAt = Date.now();
       clearInterval(ticker);
       ticker = setInterval(renderProgress, 1000);
@@ -372,6 +374,7 @@ function handle(ev) {
       state.compare = ev.comparison;
       renderCompareCta();
       if (!$("#tab-evaluation").hidden) renderEvaluation();
+      if (ev.comparison.stage === "done" || ev.comparison.error) loadStatus(); // grading ends after the council, so the count changed
       break;
     case "frame":
       state.frame = ev.frame;
@@ -444,6 +447,8 @@ function handle(ev) {
       break;
     case "done":
       state.done = ev;
+      if (ev.member_models) state.memberModels = ev.member_models;
+      if (ev.planned_models) state.plannedModels = ev.planned_models;
       stopProgress(false);
       members.forEach((m) => (state.status[m.id] = state.status[m.id]?.warn ? state.status[m.id] : { text: "", thinking: false }));
       renderChamber();
@@ -609,8 +614,7 @@ function renderMember(id) {
   let body = sitsOut(id)
     ? `<p class="muted small">Not heard this session: its AI model failed, so the council carried on with the others.</p>`
     : `<p class="muted small">${esc(m.objective)}</p>`;
-  const used = a?.model ? [a.model] : state.memberModels[id] || [];
-  const modelLine = used.length ? `<div class="member-model" data-tip="The AI model this member runs on">${esc(used.map(shortModel).join(", "))}</div>` : "";
+  const modelLine = memberModelLine(id);
   if (a) {
     const withdrawn = (a.withdrawn_claim_ids || []).map((cid) => findClaim(id, cid)).filter(Boolean);
     const claimItem = (c, gone) => `<li class="claim${gone ? " withdrawn" : ""}${challengedIds.has(c.id) && !gone ? " challenged" : ""}" data-tip="${esc(c.basis)}">
@@ -732,6 +736,21 @@ function renderExchange(c) {
         <span class="kind"${claim ? ` data-tip="The claim challenged: ${esc(claim)}"` : ""}>${esc(c.kind.replaceAll("_", " "))}</span>
         <span class="sev ${esc(c.severity)}">${esc(c.severity)}</span></div>
       <div class="argument clamp-2" title="Click to expand">${humanize(c.argument)}</div>${reply}</div>`;
+}
+
+// The model(s) a member ran on. If its own model failed, say so: the point of mixing models is
+// lost for that member, and the page should not hide it.
+function memberModelLine(id) {
+  const fromPositions = Object.values(state.positions[id] || {}).map((p) => p.model);
+  const used = [...new Set([...(state.memberModels[id] || []), ...fromPositions].filter(Boolean))];
+  const planned = state.plannedModels[id];
+  if (!used.length && !planned) return "";
+  if (!used.length) return `<div class="member-model" data-tip="The AI model this member runs on">${esc(shortModel(planned))}</div>`;
+  const failed = planned && planned !== used[0] ? [planned] : [];
+  const gaveUp = [...failed, ...used.slice(0, -1)];
+  if (!gaveUp.length) return `<div class="member-model" data-tip="The AI model this member runs on">${esc(shortModel(used[0]))}</div>`;
+  const tip = `Its own model, ${shortModel(gaveUp[0])}, failed (free models are often busy), so it switched to ${shortModel(used[used.length - 1])}.`;
+  return `<div class="member-model switched" data-tip="${esc(tip)}"><s>${esc(gaveUp.map(shortModel).join(", "))}</s> → ${esc(shortModel(used[used.length - 1]))}</div>`;
 }
 
 // ---- claim, challenge and evidence ids, shown as hover markers instead of raw text
@@ -998,11 +1017,27 @@ function liveStory(c) {
   return `
     <div class="card eval-story">
       <p class="eyebrow">This question, graded live · AI Council vs a single AI</p>
+      ${winnerBanner(c) || `<h2 class="eval-headline">${esc(headline)}</h2>`}
       <p class="eval-question">${q}</p>
-      <h2 class="eval-headline">${esc(headline)}</h2>
       ${list}
       ${!(s && k) || c.stage === "failed" ? liveSteps(c) : ""}
       ${notes.length ? `<div class="caveat">${notes.join(" ")}</div>` : ""}
+    </div>`;
+}
+
+// The result of the blind head to head, as a banner at the top of the story.
+function winnerBanner(c) {
+  const w = c.head_to_head?.winner;
+  if (!w || !c.grades?.single || !c.grades?.council) return "";
+  if (w === "tie") return `
+    <div class="winner winner-tie">
+      <span class="winner-label">Result</span><span class="winner-name">No clear winner</span>
+      <span class="winner-why">The grader picked different answers when the order was swapped.</span>
+    </div>`;
+  return `
+    <div class="winner" style="--side: ${SIDE_COLOR[w]}">
+      <span class="winner-label">Winner</span><span class="winner-name">${esc(SIDE_LABEL[w])}</span>
+      <span class="winner-why">The grader picked this answer both times in a blind head to head.</span>
     </div>`;
 }
 

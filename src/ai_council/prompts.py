@@ -9,7 +9,16 @@ from __future__ import annotations
 from typing import Iterable, Optional
 
 from .agents.specs import AgentSpec
-from .schemas import Absence, AgentAssessment, Challenge, ChallengeResponse, Claim, Evidence, ProblemFrame
+from .schemas import (
+    Absence,
+    AgentAssessment,
+    Challenge,
+    ChallengeResponse,
+    Claim,
+    Evidence,
+    ProblemFrame,
+    ResponseKind,
+)
 
 # Every agent writes for a general audience: the output is read live, often on a big screen.
 PLAIN_ENGLISH = """
@@ -43,8 +52,11 @@ Two inputs for the council's statistical tools, which are code, not opinion:
 - decision_model: if the decision turns on quantities (money, users, time, error rates), write a \
 small formula for the one outcome that matters, over two to six named inputs, each with a neutral \
 low / likely / high range. Use fractions for rates (4% is 0.04) and keep units consistent (e.g. all \
-per year). The members will give their own ranges and code will simulate the outcome. For matters of \
-taste, values or ethics, set applicable to false and leave the rest empty.
+per year). The outcome must be one where more is better for the decision-maker: profit, savings, net \
+gain. Never a cost: to compare costs, make the outcome the saving (today's cost minus the new cost). The \
+option pays off when the outcome reaches the threshold, usually 0. The members will give their own \
+ranges and code will simulate the outcome. For matters of taste, values or ethics, set applicable to \
+false and leave the rest empty.
 - data_points: copy any sample-based numbers the user gave (survey results, conversion rates, A/B \
 test results) with their sample sizes, so code can check how far they can be trusted. Never invent \
 data; leave it empty if the user gave none.""" + PLAIN_ENGLISH
@@ -202,8 +214,13 @@ def revision_prompt(
         "user's context and the evidence ledger, does it attack what you actually claimed, and would it "
         "change the decision if it were true?\n"
         "- Rebut when it fails any of those tests, and say exactly where it goes wrong.\n"
-        "- Partially concede when part of it holds: say which part you give up and which part still stands.\n"
+        "- Partially concede when it proves part of your claim wrong: say which part you give up and which part "
+        "still stands.\n"
         "- Concede only when it proves a real error in your facts or reasoning.\n"
+        "Concede or partially concede only if you can fill error_shown with the specific fact, number or step the "
+        "challenge proves wrong. A challenge that only raises another consideration, asks for more data or says "
+        "your claim is incomplete has proved nothing wrong: rebut it, and if the consideration matters, take it "
+        "into your conditions.\n"
         "Stay in your role. Others disagreeing with you is not a reason to move; move only as far as the "
         "errors a challenge actually proves. The Judge discounts a member who holds a claim it can no "
         "longer defend, and equally one who gives way to challenges that do not hold up.\n\n"
@@ -329,6 +346,17 @@ def judge_prompt(
         sections.append(f"<position_history>\n{render_position_history(assessments, order)}\n</position_history>")
     if absences:
         sections.append(f"<not_heard>\n{render_absences(absences, names)}\n</not_heard>")
+    standing = standing_claims(assessments, challenges, responses)
+    if standing:
+        sections.append(
+            "<points_still_standing>\n"
+            + "\n".join(f"[{c.id}] {names.get(agent, agent)}: {c.statement}" for agent, c in standing)
+            + "\n</points_still_standing>\n"
+            "These points survived the debate. Give each one a claim ruling. Carry every point you accept into "
+            "the decision itself, as a key risk, trade-off, uncertainty, condition (verdict_would_change_if) or "
+            "next step, so the person deciding sees it; the final answer must not be narrower than the council. "
+            "Reject or discount a point only with a reason. Never drop one silently."
+        )
     sections.append(
         "Rule on the decision. Include one argument evaluation for each council member"
         + (" who gave an opening statement." if any(a.step == "opening" for a in absences) else ".")
@@ -484,8 +512,29 @@ def render_transcript(
             if r is None:
                 lines.append("    -> no response")
             else:
-                lines.append(f"    -> {names.get(r.responder, r.responder)} {r.response.value}s: {r.reasoning}")
+                shown = ""
+                if r.response != ResponseKind.REBUT:
+                    shown = f" (error shown: {r.error_shown.strip()})" if r.error_shown.strip() else " (named no error)"
+                lines.append(f"    -> {names.get(r.responder, r.responder)} {r.response.value}s{shown}: {r.reasoning}")
     return "\n".join(lines)
+
+
+def standing_claims(
+    assessments: list[AgentAssessment], challenges: list[Challenge], responses: list[ChallengeResponse]
+) -> list[tuple[str, Claim]]:
+    """(member id, claim) for every claim that survived the debate: still in its member's final
+    position and not fully conceded. Rebutted, partly conceded and unchallenged claims stand."""
+    by_challenge = {r.challenge_id: r for r in responses}
+    conceded = {
+        c.target_claim_id
+        for c in challenges
+        if c.id in by_challenge and by_challenge[c.id].response == ResponseKind.CONCEDE
+    }
+    latest: dict[str, AgentAssessment] = {}
+    for a in assessments:
+        if a.agent_id not in latest or a.round > latest[a.agent_id].round:
+            latest[a.agent_id] = a
+    return [(a.agent_id, c) for a in latest.values() for c in a.claims if c.id not in conceded]
 
 
 def render_position_history(assessments: list[AgentAssessment], order: dict[str, int]) -> str:

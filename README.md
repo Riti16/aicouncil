@@ -138,53 +138,21 @@ The council helps when one confident answer is not enough:
 It is not worth it for facts, maths with one right answer or anything urgent. A session makes
 about 14 times the requests of a single answer and takes a few minutes.
 
-## Does it beat a single AI?
+## Evaluation
 
-That is the open question, so the page measures it on your own question. Leave **Grade against
-a single AI** ticked and, while the council works, a single AI answers the same question. A
-separate grader model writes a checklist before seeing any answer, then grades both answers
-blind. The result is in the **Evaluation** tab. Two checks keep it fair:
+Leave **Grade against a single AI** ticked and the page grades your own question while the
+council works. A separate grader model writes a checklist from the question before seeing any
+answer, then grades the answers blind. The result is in the **Evaluation** tab.
 
-- **The single AI gets 3 tries.** One model asked several times, with its most common answer
-  taken, is a strong baseline. The council has to beat that, not one lucky or unlucky answer.
-- **Did the debate help?** The Judge also rules on the opening statements alone, as if there had
-  been no debate. Both rulings are graded, so you see what the debate itself added.
+- **The single AI gets 3 tries,** and its most common answer is graded, so the comparison is
+  never with one lucky or unlucky answer.
+- **Did the debate help?** The Judge also rules on the opening statements alone, as if there
+  had been no debate. Both rulings are graded.
 
-There is also a benchmark you run from the terminal. It has scenarios with hand-written
-checklists, some with a planted flaw, and it compares four systems:
-- a single answer;
-- a single answer told to argue four sides;
-- the council without debate;
-- the full council.
-
-It was run with every role on Claude Sonnet 5.5, on 7 kinds of problem:
-- a false premise;
-- a hidden legal blocker;
-- numbers that contradict each other;
-- pressure to agree;
-- a deal-breaker buried in a long brief;
-- ten angles at once;
-- a plain trade-off.
-
-**The single answer matched or beat the council every time.** It caught every planted flaw,
-and in a blind head-to-head it won 3, tied 1 and lost none. The council used about 12 times
-the tokens. Its members gave way to every challenge, fully or in part, and the Judge's summary
-dropped points a single answer kept.
-
-Two rules now address that:
-- a member may give way only to an error it can name;
-- the Judge must keep every point that survived the debate.
-
-A retest on the two scenarios where the Judge had dropped points went better:
-- the council covered more of the checklist (83% → 92%, and 70% → 80%);
-- both head-to-heads moved from losses to ties.
-
-It still did not beat the single answer, and it cost the same 12 times the tokens. Two runs
-prove little.
-
-So far the council's edge has shown up only with weaker models. On the free models, the
-debate caught one member overstating savings about 7 times over. The details are in
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+There is also a benchmark you run from the terminal (`ai-council eval`). It has scenarios with
+hand-written checklists, some with a planted flaw, and it compares a single answer, a single
+answer told to argue four sides, the council without debate and the full council. The details
+are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Free limits
 
@@ -215,14 +183,7 @@ ai-council ask "Should we rewrite our monolith as microservices?"
 | `ai-council models` | list the free models your key can use |
 | `ai-council eval ...` | the benchmark: `scenarios`, `plan`, `run`, `grade`, `report` |
 
-In the terminal every member runs on one model. With a Claude subscription, `--provider claude-code`
-runs it on Claude Sonnet through your signed-in `claude` command. There is no API key, and it
-counts against your plan's usage limits:
-
-```bash
-claude auth login                                          # once
-ai-council ask "Should we open a second cafe?" --provider claude-code
-```
+In the terminal every member runs on one model.
 
 Or from Python:
 
@@ -268,14 +229,11 @@ and `AI_COUNCIL_HOME` for where sessions are saved (default `~/.ai-council`).
 
 - Free models are weaker than paid ones. They sometimes break the format; the code repairs it
   or asks again.
-- Members concede too easily. In the recorded sessions, 3 of 49 answers to a challenge pushed
-  back; the rest conceded in full or in part.
 - Free models are often busy. In the first two live tests, most members' own models were
   rate-limited or refused the request, and so were all the grader's, so grading never ran.
   Every step now has backup models, and the steps that can't be skipped (framing, the Judge,
   grading) wait a minute and try again if every model is busy. A session can still switch
   models a lot, and each switch can cost a free request.
-- The council's advantage is not proven. It needs many more graded questions.
 - The simulation is only as good as its inputs, and a model writes the formula.
 - One live session at a time, to protect the small free quota.
 

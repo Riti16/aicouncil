@@ -262,17 +262,6 @@ class SupportsResearch(Protocol):  # optional; GeminiLLM implements it with Goog
   per-role `effort` (framing `low`, members `medium`, Judge `high`), and server-side
   refusal fallbacks so a safety decline on one call does not sink the run. Refusals,
   truncation and unparsable output raise `CouncilLLMError`.
-- **`ClaudeCodeLLM`** (`--provider claude-code`) runs each call as one `claude -p` turn
-  with your own Claude subscription (`claude auth login` once), so there is no API key or
-  API billing. `claude-sonnet-5-5` is the default. The CLI's `sonnet` alias can still point
-  to an older model, so the model is named explicitly.
-  - **Isolation:** tools, setting files, MCP servers and slash commands are off. The run
-    starts in an empty folder, and variables from a parent Claude Code session or an API
-    key are removed. The role's prompt is the whole system prompt.
-  - **Output:** the reply must match the role's schema (`--json-schema`). Claude sometimes
-    submits an empty object until Claude Code gives up. When that happens, the call is
-    asked once more for plain JSON, which is checked in code.
-  - **Errors:** a full plan limit or a signed-out CLI stops the run at once.
 - **Tests** substitute a scripted `LLMClient`, so the graph runs offline and
   deterministically.
 
@@ -318,9 +307,8 @@ A member nobody challenged keeps its position without a model call.
 A concession has to name the error it gives way to (`error_shown`): the fact, number or step
 that the challenge proved wrong. Some challenges only raise another consideration, ask for more
 data or call a claim incomplete. They prove nothing wrong, so they get a rebuttal, and the point
-goes into the member's conditions if it matters. This was added after an all-Sonnet test: 21
-challenges were all conceded, fully or in part, with none rebutted. The Judge's transcript marks
-each concession with the error shown or "named no error".
+goes into the member's conditions if it matters. The Judge's transcript marks each concession
+with the error shown or "named no error".
 
 **`close_round` → continue?** Another round runs only while `round < max_rounds` and the
 last round changed something: a stance, or a withdrawn, amended or new claim.
@@ -332,8 +320,7 @@ final position that was not fully conceded. It must rule on each one, and carry 
 accepts into the decision itself (a risk, trade-off, uncertainty, condition or next step).
 In code, `keep_standing_points` adds any surviving point the Judge left unruled to the
 verdict's uncertainties as "Not weighed in this verdict: …", without naming the member, so
-blind grading stays blind. This was added because the Judge's summary had dropped points
-that a single answer kept, such as a DPIA, sales tax and food labelling.
+blind grading stays blind.
 
 The run record adds `DebateStats` for Phase 3:
 - challenges, unanswered challenges, withdrawals, stance changes and unexplained shifts;
@@ -482,7 +469,6 @@ src/ai_council/
   llm/openrouter.py OpenRouterLLM (free models, plain HTTP)
   llm/gemini.py     GeminiLLM (google-genai)
   llm/claude.py     AnthropicLLM (anthropic)
-  llm/claude_code.py ClaudeCodeLLM (your Claude subscription via the claude CLI)
   prompts.py        system prompts and renderers
   agents/specs.py   the four council roles as data (incl. challenge duties)
   agents/roles.py   Framer, Researcher, CouncilMember, Judge

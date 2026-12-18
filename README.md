@@ -78,8 +78,8 @@ The Judge's verdict, with the full reasoning folded underneath:
 
 ![The verdict](docs/images/verdict.jpg)
 
-These screenshots replay the bundled sample. It was recorded before members ran on different
-models, so every card shows the same one.
+These screenshots are from an earlier session, recorded before members ran on different models,
+so every card shows the same one. The bundled replay is the customer lifetime value question.
 
 ## The council
 

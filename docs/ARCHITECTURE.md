@@ -417,8 +417,8 @@ result is saved next to the session (`sessions/graded/`) and replays with it.
 **Token use.** Members reason at low effort by default (`CouncilConfig.member_effort`),
 and cross-examiners see a slim view of the other positions (thesis, claims with their
 basis, and what would change each member's mind). Together with the six-claim cap, the
-positions in each cross-examination prompt are about half the size they were in the
-recorded sample session.
+positions in each cross-examination prompt are about half the size they were in early
+sessions.
 
 ---
 

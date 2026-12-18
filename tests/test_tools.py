@@ -288,7 +288,7 @@ def test_numbers_reach_the_browser_live_and_in_replays():
 def test_old_saved_sessions_still_load():
     from pathlib import Path
 
-    sample = Path(__file__).parents[1] / "src/ai_council/web/samples/sample-startup-debate.json"
+    sample = Path(__file__).parent / "fixtures/old-format-session.json"  # recorded before numbers and facts existed
     result = load_council_result(sample.read_text())
     assert result.numbers is None and result.facts == []
     assert result.frame.decision_model.applicable is False

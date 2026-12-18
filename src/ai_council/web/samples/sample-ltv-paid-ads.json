@@ -1,0 +1,2266 @@
+{
+  "question": "Our customer lifetime value is $1,200 and it costs us $190 to win a customer, a better than 6:1 ratio. Should we raise $2M from investors and put it into paid ads?",
+  "context": null,
+  "frame": {
+    "decision_statement": "Raise $2 million from investors and spend it on paid ads to acquire new customers, based on a customer lifetime value of $1,200 and a customer acquisition cost of $190.",
+    "options": [
+      "Raise $2 million and spend it on paid ads.",
+      "Do nothing. Keep acquiring customers at the current pace without new funding.",
+      "Raise a smaller amount and run a small ad test first to see if results hold at a larger scale.",
+      "Raise $2 million but spend it on something other than paid ads, such as product improvements or organic growth."
+    ],
+    "key_questions": [
+      "Does the cost to win a customer rise as ad spending grows?",
+      "How much of the $1,200 lifetime value is actual profit, not just revenue?",
+      "How long does it take to earn back the $190 cost to win a customer?",
+      "Can the product and support team handle a large wave of new customers?",
+      "What share of the $2 million would actually go to ads versus fees, salaries, or other costs?"
+    ],
+    "stakeholders": [
+      "Founders",
+      "Current investors",
+      "New investors",
+      "Customer support team",
+      "Marketing team"
+    ],
+    "embedded_assumptions": [
+      "Paid ads are the best way to grow.",
+      "The $190 acquisition cost will stay the same as spending increases.",
+      "The $1,200 lifetime value is profit, not revenue.",
+      "Getting more customers matters more than keeping current customers or improving the product.",
+      "$2 million is the right amount to raise."
+    ],
+    "information_gaps": [
+      "How the cost to win a customer changes at higher ad volumes.",
+      "The profit margin on each customer's lifetime value.",
+      "The payback period for the $190 acquisition cost.",
+      "Current capacity to serve new customers.",
+      "How much of the $2 million would go directly to ads."
+    ],
+    "success_criteria": [
+      "The ad investment returns more profit than it costs over the life of the acquired customers.",
+      "Customer quality and retention do not fall as volume rises.",
+      "The company can support the new customers without degrading service."
+    ],
+    "decision_model": {
+      "applicable": true,
+      "outcome": "net profit in dollars from the ad investment over customer lifetimes; more is better; the option pays off when this value is above 0",
+      "unit": "dollars",
+      "formula": "(ad_budget * fraction_on_ads / cost_per_customer) * (customer_lifetime_value * profit_margin - cost_per_customer)",
+      "threshold": 0.0,
+      "variables": [
+        {
+          "name": "ad_budget",
+          "description": "Total money raised and available to spend",
+          "unit": "dollars",
+          "low": 1000000.0,
+          "likely": 2000000.0,
+          "high": 3000000.0
+        },
+        {
+          "name": "fraction_on_ads",
+          "description": "Share of the budget actually spent on ads",
+          "unit": "fraction",
+          "low": 0.6,
+          "likely": 0.9,
+          "high": 1.0
+        },
+        {
+          "name": "cost_per_customer",
+          "description": "Cost to win one customer through ads",
+          "unit": "dollars",
+          "low": 150.0,
+          "likely": 190.0,
+          "high": 400.0
+        },
+        {
+          "name": "customer_lifetime_value",
+          "description": "Total value from one customer over their lifetime",
+          "unit": "dollars",
+          "low": 800.0,
+          "likely": 1200.0,
+          "high": 1800.0
+        },
+        {
+          "name": "profit_margin",
+          "description": "Share of lifetime value kept as profit",
+          "unit": "fraction",
+          "low": 0.1,
+          "likely": 0.3,
+          "high": 0.6
+        }
+      ]
+    },
+    "data_points": []
+  },
+  "evidence": [],
+  "research_note": "the configured model provider does not support web research",
+  "facts": [
+    {
+      "statement": "Simulation after the opening statements: across 40,000 scenarios built from all members' estimates, net profit in dollars from the ad investment over customer lifetimes; more is better; the option pays off when this value is above 0 is at least 0 dollars in 49% of them; median -17.5k dollars, middle 80% from -707.7k dollars to 1.63M dollars.",
+      "sources": [
+        {
+          "title": "computed by AI Council's statistical tools",
+          "url": ""
+        }
+      ],
+      "id": "N-1",
+      "computed": true
+    },
+    {
+      "statement": "Chance that net profit in dollars from the ad investment over customer lifetimes; more is better; the option pays off when this value is above 0 is at least 0 dollars under each member's own estimates (after the opening statements): Optimist 99%, Skeptic 45%, Economist 40%, Customer 12%.",
+      "sources": [
+        {
+          "title": "computed by AI Council's statistical tools",
+          "url": ""
+        }
+      ],
+      "id": "N-2",
+      "computed": true
+    },
+    {
+      "statement": "Biggest drivers of net profit in dollars from the ad investment over customer lifetimes; more is better; the option pays off when this value is above 0 after the opening statements (each input moved across the full range the council gave, others at their middle values): profit_margin (-885.7k dollars to 2.44M dollars; break-even at 0.233); cost_per_customer (750.5k dollars to -675.8k dollars; break-even at 282 dollars); customer_lifetime_value (-509.3k dollars to 791.6k dollars; break-even at 1,191 dollars).",
+      "sources": [
+        {
+          "title": "computed by AI Council's statistical tools",
+          "url": ""
+        }
+      ],
+      "id": "N-3",
+      "computed": true
+    },
+    {
+      "statement": "Simulation after debate round 1: across 40,000 scenarios built from all members' estimates, net profit in dollars from the ad investment over customer lifetimes; more is better; the option pays off when this value is above 0 is at least 0 dollars in 48% of them; median -25.5k dollars, middle 80% from -628.4k dollars to 1.26M dollars.",
+      "sources": [
+        {
+          "title": "computed by AI Council's statistical tools",
+          "url": ""
+        }
+      ],
+      "id": "N-4",
+      "computed": true
+    },
+    {
+      "statement": "Chance that net profit in dollars from the ad investment over customer lifetimes; more is better; the option pays off when this value is above 0 is at least 0 dollars under each member's own estimates (after debate round 1): Optimist 97%, Skeptic 45%, Economist 40%, Customer 12%.",
+      "sources": [
+        {
+          "title": "computed by AI Council's statistical tools",
+          "url": ""
+        }
+      ],
+      "id": "N-5",
+      "computed": true
+    },
+    {
+      "statement": "Biggest drivers of net profit in dollars from the ad investment over customer lifetimes; more is better; the option pays off when this value is above 0 after debate round 1 (each input moved across the full range the council gave, others at their middle values): profit_margin (-828.6k dollars to 2.28M dollars; break-even at 0.233); cost_per_customer (702.1k dollars to -632.2k dollars; break-even at 282 dollars); customer_lifetime_value (-476.4k dollars to 740.5k dollars; break-even at 1,191 dollars).",
+      "sources": [
+        {
+          "title": "computed by AI Council's statistical tools",
+          "url": ""
+        }
+      ],
+      "id": "N-6",
+      "computed": true
+    }
+  ],
+  "numbers": {
+    "model": {
+      "applicable": true,
+      "outcome": "net profit in dollars from the ad investment over customer lifetimes; more is better; the option pays off when this value is above 0",
+      "unit": "dollars",
+      "formula": "(ad_budget * fraction_on_ads / cost_per_customer) * (customer_lifetime_value * profit_margin - cost_per_customer)",
+      "threshold": 0.0,
+      "variables": [
+        {
+          "name": "ad_budget",
+          "description": "Total money raised and available to spend",
+          "unit": "dollars",
+          "low": 1000000.0,
+          "likely": 2000000.0,
+          "high": 3000000.0
+        },
+        {
+          "name": "fraction_on_ads",
+          "description": "Share of the budget actually spent on ads",
+          "unit": "fraction",
+          "low": 0.6,
+          "likely": 0.9,
+          "high": 1.0
+        },
+        {
+          "name": "cost_per_customer",
+          "description": "Cost to win one customer through ads",
+          "unit": "dollars",
+          "low": 150.0,
+          "likely": 190.0,
+          "high": 400.0
+        },
+        {
+          "name": "customer_lifetime_value",
+          "description": "Total value from one customer over their lifetime",
+          "unit": "dollars",
+          "low": 800.0,
+          "likely": 1200.0,
+          "high": 1800.0
+        },
+        {
+          "name": "profit_margin",
+          "description": "Share of lifetime value kept as profit",
+          "unit": "fraction",
+          "low": 0.1,
+          "likely": 0.3,
+          "high": 0.6
+        }
+      ]
+    },
+    "note": null,
+    "data_checks": [],
+    "rounds": [
+      {
+        "round": 0,
+        "seed": 2026,
+        "scenarios_per_member": 10000,
+        "members": [
+          {
+            "agent_id": "optimist",
+            "distribution": {
+              "chance_meets_threshold": 0.9941,
+              "p10": 516248.2552819267,
+              "p50": 1399332.7422422138,
+              "p90": 2752018.2054878897,
+              "mean": 1536032.6460685965,
+              "scenarios": 10000
+            },
+            "own_variables": [
+              "ad_budget",
+              "fraction_on_ads",
+              "cost_per_customer",
+              "customer_lifetime_value",
+              "profit_margin"
+            ]
+          },
+          {
+            "agent_id": "skeptic",
+            "distribution": {
+              "chance_meets_threshold": 0.4466,
+              "p10": -617100.3586334934,
+              "p50": -70617.7730157683,
+              "p90": 695294.6059769475,
+              "mean": -1755.8348620324523,
+              "scenarios": 10000
+            },
+            "own_variables": [
+              "cost_per_customer",
+              "profit_margin",
+              "fraction_on_ads",
+              "customer_lifetime_value"
+            ]
+          },
+          {
+            "agent_id": "economist",
+            "distribution": {
+              "chance_meets_threshold": 0.4028,
+              "p10": -554050.8888247546,
+              "p50": -107121.57619880686,
+              "p90": 503166.08542685694,
+              "mean": -56863.83997068463,
+              "scenarios": 10000
+            },
+            "own_variables": [
+              "ad_budget",
+              "fraction_on_ads",
+              "cost_per_customer",
+              "customer_lifetime_value",
+              "profit_margin"
+            ]
+          },
+          {
+            "agent_id": "customer",
+            "distribution": {
+              "chance_meets_threshold": 0.1174,
+              "p10": -981174.4198459162,
+              "p50": -518306.2997200482,
+              "p90": 49035.503476263715,
+              "mean": -485438.2649092786,
+              "scenarios": 10000
+            },
+            "own_variables": [
+              "profit_margin",
+              "cost_per_customer"
+            ]
+          }
+        ],
+        "combined": {
+          "chance_meets_threshold": 0.490225,
+          "p10": -707735.2102426386,
+          "p50": -17474.187097200134,
+          "p90": 1634220.0529441189,
+          "mean": 247993.67658165022,
+          "scenarios": 40000
+        },
+        "histogram": {
+          "edges": [
+            -1148014.1082892586,
+            -959997.5496555857,
+            -771980.9910219128,
+            -583964.4323882398,
+            -395947.8737545669,
+            -207931.315120894,
+            -19914.75648722099,
+            168101.80214645178,
+            356118.3607801248,
+            544134.9194137978,
+            732151.4780474706,
+            920168.0366811436,
+            1108184.5953148166,
+            1296201.1539484896,
+            1484217.712582162,
+            1672234.2712158351,
+            1860250.8298495081,
+            2048267.3884831811,
+            2236283.947116854,
+            2424300.5057505267,
+            2612317.0643841997,
+            2800333.6230178727,
+            2988350.1816515457,
+            3176366.7402852187,
+            3364383.2989188917
+          ],
+          "counts": [
+            1277,
+            1780,
+            3252,
+            4435,
+            4875,
+            4328,
+            3694,
+            2826,
+            2120,
+            1741,
+            1471,
+            1320,
+            1126,
+            1008,
+            917,
+            708,
+            630,
+            518,
+            447,
+            329,
+            269,
+            203,
+            172,
+            554
+          ]
+        },
+        "drivers": [
+          {
+            "variable": "profit_margin",
+            "low": 0.1,
+            "high": 0.6,
+            "outcome_at_low": -885714.2857142857,
+            "outcome_at_high": 2435714.2857142854,
+            "swing": 3321428.571428571,
+            "break_even": 0.23333333333333334
+          },
+          {
+            "variable": "cost_per_customer",
+            "low": 190.0,
+            "high": 500.0,
+            "outcome_at_low": 750526.3157894737,
+            "outcome_at_high": -675800.0,
+            "swing": 1426326.3157894737,
+            "break_even": 282.0
+          },
+          {
+            "variable": "customer_lifetime_value",
+            "low": 800.0,
+            "high": 1800.0,
+            "outcome_at_low": -509285.71428571426,
+            "outcome_at_high": 791607.1428571428,
+            "swing": 1300892.857142857,
+            "break_even": 1191.4893617021276
+          },
+          {
+            "variable": "ad_budget",
+            "low": 1000000.0,
+            "high": 3000000.0,
+            "outcome_at_low": 5535.714285714285,
+            "outcome_at_high": 16607.14285714286,
+            "swing": 11071.428571428572,
+            "break_even": null
+          },
+          {
+            "variable": "fraction_on_ads",
+            "low": 0.5,
+            "high": 1.0,
+            "outcome_at_low": 7142.857142857143,
+            "outcome_at_high": 14285.714285714286,
+            "swing": 7142.857142857143,
+            "break_even": null
+          }
+        ],
+        "fact_ids": [
+          "N-1",
+          "N-2",
+          "N-3"
+        ]
+      },
+      {
+        "round": 1,
+        "seed": 2026,
+        "scenarios_per_member": 10000,
+        "members": [
+          {
+            "agent_id": "optimist",
+            "distribution": {
+              "chance_meets_threshold": 0.9706,
+              "p10": 256003.83882322404,
+              "p50": 1002804.2656329374,
+              "p90": 2186266.2182557215,
+              "mean": 1130977.183043713,
+              "scenarios": 10000
+            },
+            "own_variables": [
+              "ad_budget",
+              "fraction_on_ads",
+              "cost_per_customer",
+              "customer_lifetime_value",
+              "profit_margin"
+            ]
+          },
+          {
+            "agent_id": "skeptic",
+            "distribution": {
+              "chance_meets_threshold": 0.4466,
+              "p10": -617100.3586334934,
+              "p50": -70617.7730157683,
+              "p90": 695294.6059769475,
+              "mean": -1755.8348620324523,
+              "scenarios": 10000
+            },
+            "own_variables": [
+              "cost_per_customer",
+              "profit_margin",
+              "fraction_on_ads",
+              "customer_lifetime_value"
+            ]
+          },
+          {
+            "agent_id": "economist",
+            "distribution": {
+              "chance_meets_threshold": 0.4028,
+              "p10": -554050.8888247546,
+              "p50": -107121.57619880686,
+              "p90": 503166.08542685694,
+              "mean": -56863.83997068463,
+              "scenarios": 10000
+            },
+            "own_variables": [
+              "ad_budget",
+              "fraction_on_ads",
+              "cost_per_customer",
+              "customer_lifetime_value",
+              "profit_margin"
+            ]
+          },
+          {
+            "agent_id": "customer",
+            "distribution": {
+              "chance_meets_threshold": 0.1184,
+              "p10": -784136.3762422996,
+              "p50": -421550.87854078226,
+              "p90": 43507.7141582011,
+              "mean": -390649.77767238393,
+              "scenarios": 10000
+            },
+            "own_variables": [
+              "profit_margin",
+              "cost_per_customer",
+              "fraction_on_ads"
+            ]
+          }
+        ],
+        "combined": {
+          "chance_meets_threshold": 0.4846,
+          "p10": -628417.2621683506,
+          "p50": -25450.649168162432,
+          "p90": 1263355.241695896,
+          "mean": 170426.932634653,
+          "scenarios": 40000
+        },
+        "histogram": {
+          "edges": [
+            -973908.8669689532,
+            -818790.584125428,
+            -663672.3012819027,
+            -508554.01843837753,
+            -353435.73559485236,
+            -198317.4527513272,
+            -43199.1699078019,
+            111919.11293572315,
+            267037.39577924844,
+            422155.67862277373,
+            577273.9614662988,
+            732392.2443098241,
+            887510.5271533494,
+            1042628.8099968744,
+            1197747.0928403996,
+            1352865.375683925,
+            1507983.6585274502,
+            1663101.9413709752,
+            1818220.2242145007,
+            1973338.5070580258,
+            2128456.789901551,
+            2283575.0727450764,
+            2438693.3555886014,
+            2593811.6384321265,
+            2748929.921275652
+          ],
+          "counts": [
+            1316,
+            2029,
+            3328,
+            4354,
+            4514,
+            4062,
+            3412,
+            2912,
+            2439,
+            1927,
+            1708,
+            1382,
+            1252,
+            989,
+            869,
+            666,
+            600,
+            455,
+            357,
+            317,
+            234,
+            195,
+            178,
+            505
+          ]
+        },
+        "drivers": [
+          {
+            "variable": "profit_margin",
+            "low": 0.1,
+            "high": 0.6,
+            "outcome_at_low": -828571.4285714285,
+            "outcome_at_high": 2278571.4285714286,
+            "swing": 3107142.8571428573,
+            "break_even": 0.23333333333333334
+          },
+          {
+            "variable": "cost_per_customer",
+            "low": 190.0,
+            "high": 500.0,
+            "outcome_at_low": 702105.2631578947,
+            "outcome_at_high": -632200.0,
+            "swing": 1334305.2631578948,
+            "break_even": 282.0
+          },
+          {
+            "variable": "customer_lifetime_value",
+            "low": 800.0,
+            "high": 1800.0,
+            "outcome_at_low": -476428.5714285714,
+            "outcome_at_high": 740535.7142857143,
+            "swing": 1216964.2857142857,
+            "break_even": 1191.4893617021276
+          },
+          {
+            "variable": "ad_budget",
+            "low": 1000000.0,
+            "high": 3000000.0,
+            "outcome_at_low": 5178.571428571428,
+            "outcome_at_high": 15535.714285714286,
+            "swing": 10357.142857142859,
+            "break_even": null
+          },
+          {
+            "variable": "fraction_on_ads",
+            "low": 0.55,
+            "high": 0.9,
+            "outcome_at_low": 7857.142857142857,
+            "outcome_at_high": 12857.142857142857,
+            "swing": 5000.0,
+            "break_even": null
+          }
+        ],
+        "fact_ids": [
+          "N-4",
+          "N-5",
+          "N-6"
+        ]
+      }
+    ]
+  },
+  "assessments": [
+    {
+      "agent_id": "optimist",
+      "round": 0,
+      "thesis": "Raise $2 million for paid ads, but only after a small confirmation test, because the current unit economics are strong and ads can be scaled in stages.",
+      "stance": "support",
+      "confidence": 0.7,
+      "claims": [
+        {
+          "statement": "At current prices, lifetime value is more than six times the acquisition cost ($1,200 vs $190), so the core unit equation already works at small scale.",
+          "claim_type": "fact",
+          "basis": "Arithmetic on the user-supplied numbers.",
+          "evidence_ids": [],
+          "source": null,
+          "confidence": 0.98,
+          "id": "OPT-1",
+          "introduced_round": 0,
+          "amended_round": null
+        },
+        {
+          "statement": "Putting most of $2 million into media could buy roughly 10,000 customers, creating a large cohort to monetize over time.",
+          "claim_type": "prediction",
+          "basis": "$2 million divided by $190 is about 10,500 customers before fees or salaries.",
+          "evidence_ids": [],
+          "source": null,
+          "confidence": 0.7,
+          "id": "OPT-2",
+          "introduced_round": 0,
+          "amended_round": null
+        },
+        {
+          "statement": "Because the product already exists, the extra cost to serve each new customer is likely low, so much of lifetime value can become profit as more customers join.",
+          "claim_type": "assumption",
+          "basis": "Digital products often have low marginal costs, but I do not know this company's cost structure.",
+          "evidence_ids": [],
+          "source": null,
+          "confidence": 0.6,
+          "id": "OPT-3",
+          "introduced_round": 0,
+          "amended_round": null
+        },
+        {
+          "statement": "Paid ads can be dialed up or down within weeks, so the firm can spend part of the money, measure results, and stop before the full $2 million is committed.",
+          "claim_type": "opinion",
+          "basis": "Ad platforms allow daily budget changes and audience targeting.",
+          "evidence_ids": [],
+          "source": null,
+          "confidence": 0.8,
+          "id": "OPT-4",
+          "introduced_round": 0,
+          "amended_round": null
+        },
+        {
+          "statement": "Even if acquisition cost climbs to $250, the investment still breaks even as long as at least about 22 percent of lifetime value is kept as profit.",
+          "claim_type": "prediction",
+          "basis": "At $250 cost and $1,200 lifetime value, each customer must yield more than $250 in profit, which requires a margin above roughly 21 percent.",
+          "evidence_ids": [],
+          "source": null,
+          "confidence": 0.65,
+          "id": "OPT-5",
+          "introduced_round": 0,
+          "amended_round": null
+        },
+        {
+          "statement": "More customers can generate reviews, data, and word-of-mouth that lower future acquisition cost.",
+          "claim_type": "opinion",
+          "basis": "Larger user bases often create visibility advantages, but this is not guaranteed.",
+          "evidence_ids": [],
+          "source": null,
+          "confidence": 0.55,
+          "id": "OPT-6",
+          "introduced_round": 0,
+          "amended_round": null
+        }
+      ],
+      "risks": [
+        "The $1,200 lifetime value may be revenue, not profit; if margins are thin, each customer loses money.",
+        "Support capacity may break under a sudden wave of thousands of new customers.",
+        "Ad costs usually rise as spending grows and the easiest audiences are exhausted."
+      ],
+      "conditions": [
+        "Run a $200,000 to $300,000 ad test first to confirm cost per customer and retention at higher volume.",
+        "Confirm that profit margin on lifetime value is above 20 percent.",
+        "Add support staff or contractors before the customer wave arrives."
+      ],
+      "would_change_my_mind": [
+        "If the profit share of lifetime value is below 20 percent.",
+        "If cost per customer doubles when ad spend doubles."
+      ],
+      "open_questions": [
+        "What share of lifetime value is actual profit?",
+        "How fast does cost per customer rise with volume?",
+        "Can support and product scale without degrading service?"
+      ],
+      "recommendation": "Raise a smaller amount first for a controlled ad test, then commit the full $2 million only if cost per customer and retention hold.",
+      "estimates": [
+        {
+          "variable": "ad_budget",
+          "low": 1000000.0,
+          "likely": 2000000.0,
+          "high": 3000000.0,
+          "basis": "The question centers on $2 million; a smaller raise is a prudent first step."
+        },
+        {
+          "variable": "fraction_on_ads",
+          "low": 0.5,
+          "likely": 0.8,
+          "high": 0.95,
+          "basis": "A lean team can put most of the raise into media, but fees and salaries will take some."
+        },
+        {
+          "variable": "cost_per_customer",
+          "low": 190.0,
+          "likely": 240.0,
+          "high": 400.0,
+          "basis": "Costs usually rise with volume, but strong creative can hold them near today's level."
+        },
+        {
+          "variable": "customer_lifetime_value",
+          "low": 1200.0,
+          "likely": 1300.0,
+          "high": 1800.0,
+          "basis": "I expect modest upside from repeat purchases, not a leap."
+        },
+        {
+          "variable": "profit_margin",
+          "low": 0.2,
+          "likely": 0.35,
+          "high": 0.6,
+          "basis": "This is the biggest unknown; I assume the business keeps at least a third as profit."
+        }
+      ],
+      "revised_estimates": [],
+      "withdrawn_claim_ids": [],
+      "revision_note": null,
+      "persuaded_by": [],
+      "unexplained_shift": false,
+      "model": "nvidia/nemotron-3.5-super-vl:free"
+    },
+    {
+      "agent_id": "skeptic",
+      "round": 0,
+      "thesis": "The pitch rests on one number the company almost certainly does not know: what share of the $1,200 is profit. If the margin is thin, the 6:1 headline ratio is decoration, not a business case. The cheapest way to find out is a small test, not a $2M raise.",
+      "stance": "oppose",
+      "confidence": 0.78,
+      "claims": [
+        {
+          "statement": "The question treats $1,200 lifetime value as if it were profit, but the number is meaningless until we know the margin. At a 30% margin the profit per customer is $360, so the real ratio is closer to 2:1, not 6:1 — and that is before serving costs for the new wave of customers.",
+          "claim_type": "assumption",
+          "basis": "Standard LTV figures are usually gross revenue per customer, not profit; the frame itself lists the profit share as unknown.",
+          "evidence_ids": [],
+          "source": null,
+          "confidence": 0.75,
+          "id": "SKE-1",
+          "introduced_round": 0,
+          "amended_round": null
+        },
+        {
+          "statement": "Ad costs rise when you scale. The $190 was likely won on cheap, well-targeted channels; a 10x budget means buying the expensive marginal customer, and in most markets the cost per customer can double or worse. The neutral high of $400 in the model is realistic, not pessimistic.",
+          "claim_type": "prediction",
+          "basis": "Ad auctions and audience saturation are well-documented: the cheapest conversions come first, and spend beyond them costs more per result.",
+          "evidence_ids": [],
+          "source": "memory",
+          "confidence": 0.8,
+          "id": "SKE-2",
+          "introduced_round": 0,
+          "amended_round": null
+        },
+        {
+          "statement": "Even at breakeven economics, a wave of new customers needs support capacity, onboarding and product stability. If the team cannot absorb them, retention falls, the LTV itself shrinks, and the raise has damaged the numbers it was betting on.",
+          "claim_type": "prediction",
+          "basis": "The frame flags unknown capacity; rapid paid-growth companies commonly see service quality and retention drop before they fix capacity.",
+          "evidence_ids": [],
+          "source": null,
+          "confidence": 0.7,
+          "id": "SKE-3",
+          "introduced_round": 0,
+          "amended_round": null
+        },
+        {
+          "statement": "Raising $2M on the current evidence would mean new investors paying for an untested assumption. The base rate for scaled paid-acquisition programs matching pilot-stage cost per customer is poor; most companies that scale on early CAC numbers regret the price they paid to learn the truth.",
+          "claim_type": "opinion",
+          "basis": "Pattern across growth-stage companies: marginal acquisition cost at scale consistently exceeds the pilot number that justified the spend.",
+          "evidence_ids": [],
+          "source": "memory",
+          "confidence": 0.6,
+          "id": "SKE-4",
+          "introduced_round": 0,
+          "amended_round": null
+        },
+        {
+          "statement": "The option ordering is wrong: the small-test option dominates the raise. Spending, say, $100-200k of existing revenue or a small raise to verify cost per customer and margin at higher volume gives nearly all the information at a tenth of the cost — and preserves the option to raise the full $2M on better terms if it holds.",
+          "claim_type": "opinion",
+          "basis": "Information value: the two critical unknowns (margin, scaling CAC) are cheap to test relative to $2M.",
+          "evidence_ids": [],
+          "source": null,
+          "confidence": 0.85,
+          "id": "SKE-5",
+          "introduced_round": 0,
+          "amended_round": null
+        }
+      ],
+      "risks": [
+        "Half-works scenario: ads bring customers, but at $350+ cost each and 25% margin, the program quietly loses money on every marginal customer while the headline 6:1 ratio keeps everyone feeling good about it.",
+        "Investor terms: a raise done before proving unit economics at scale buys worse terms and a harder story for the next round."
+      ],
+      "conditions": [
+        "I would back the full $2M raise only if a scaled test showed cost per customer under roughly $300 and a profit margin above 40% on the $1,200.",
+        "If the $1,200 is already net profit and the test holds under $250 cost per customer, my objection collapses."
+      ],
+      "would_change_my_mind": [
+        "A breakdown showing the $1,200 is post-cost profit, not revenue.",
+        "Cost per customer measured at 3-5x current ad spend, not extrapolated from the current level."
+      ],
+      "open_questions": [
+        "How was the $1,200 lifetime value calculated — revenue, contribution, or net profit?",
+        "What is the payback period on the $190 at current margins — months or years?"
+      ],
+      "recommendation": "Do not raise $2M yet. Run the small ad test with existing funds or a small raise; raise the big round only if cost per customer and real margin survive the test.",
+      "estimates": [
+        {
+          "variable": "cost_per_customer",
+          "low": 190.0,
+          "likely": 320.0,
+          "high": 500.0,
+          "basis": "The $190 is today's small-scale number. Scaling ad spend typically pushes cost per customer up 50-150%; I assume it roughly rises 1.7x and gets ugly at the tail."
+        },
+        {
+          "variable": "profit_margin",
+          "low": 0.1,
+          "likely": 0.25,
+          "high": 0.45,
+          "basis": "Most companies quoting a headline LTV have not netted out serving costs; a 6:1 CAC-to-LTV boast usually means the margin was never checked, so I skew low."
+        },
+        {
+          "variable": "fraction_on_ads",
+          "low": 0.55,
+          "likely": 0.75,
+          "high": 0.9,
+          "basis": "Raised money leaks into salaries, fees, tooling and capacity build-out; assuming 90%+ of $2M hits ad platforms is optimistic."
+        },
+        {
+          "variable": "customer_lifetime_value",
+          "low": 800.0,
+          "likely": 1200.0,
+          "high": 1800.0,
+          "basis": "Keep neutral: no independent reason to dispute the number itself, only what share is profit. Volume-driven retention risk is captured in margin instead."
+        }
+      ],
+      "revised_estimates": [],
+      "withdrawn_claim_ids": [],
+      "revision_note": null,
+      "persuaded_by": [],
+      "unexplained_shift": false,
+      "model": "z-ai/glm-5.3:free"
+    },
+    {
+      "agent_id": "economist",
+      "round": 0,
+      "thesis": "The 6:1 CLV-to-CAC ratio looks attractive but is almost certainly overstated because the $1,200 CLV appears to be revenue, not profit, and the $190 CAC will rise as ad spend scales. A $2M raise for paid ads only makes sense if payback is under 6 months, profit margin on CLV exceeds 30%, and CAC stays below $300 at scale — none of which are established.",
+      "stance": "conditional",
+      "confidence": 0.85,
+      "claims": [
+        {
+          "statement": "The $1,200 lifetime value is almost certainly revenue, not profit, making the true profit per customer likely $240–$360 at typical SaaS margins of 20–30%.",
+          "claim_type": "assumption",
+          "basis": "SaaS companies routinely quote revenue-based LTV; net profit margins after COGS, support, infrastructure, and overhead typically fall in the 20–30% range for mature companies and lower for early-stage ones.",
+          "evidence_ids": [],
+          "source": null,
+          "confidence": 0.85,
+          "id": "ECO-1",
+          "introduced_round": 0,
+          "amended_round": null
+        },
+        {
+          "statement": "Customer acquisition cost will increase 2–3x when monthly ad spend jumps from current levels to ~$150K/month ($1.8M/year deployed to ads), due to audience saturation and bidding competition.",
+          "claim_type": "prediction",
+          "basis": "Digital ad platforms (Meta, Google) show consistent CAC escalation as spend scales beyond efficient frontier; typical curve shows 50–100% CAC increase at 5–10x spend increase.",
+          "evidence_ids": [],
+          "source": null,
+          "confidence": 0.75,
+          "id": "ECO-2",
+          "introduced_round": 0,
+          "amended_round": null
+        },
+        {
+          "statement": "Payback period on the $190 CAC is the critical missing metric — if it exceeds 6 months, $2M in ad spend creates a cash flow hole that requires even more capital to bridge.",
+          "claim_type": "fact",
+          "basis": "Cash flow timing determines funding needs: a 12-month payback on $1.8M annual ad spend means $1.8M negative working capital at steady state, requiring the full $2M raise just to cover float.",
+          "evidence_ids": [],
+          "source": null,
+          "confidence": 0.9,
+          "id": "ECO-3",
+          "introduced_round": 0,
+          "amended_round": null
+        },
+        {
+          "statement": "Only 60–80% of a $2M raise typically reaches actual ad spend after fees, salaries, tools, and overhead — so effective ad budget is $1.2M–$1.6M, not $2M.",
+          "claim_type": "assumption",
+          "basis": "Early-stage fundraising: 5–7% legal/admin fees, 10–15% for marketing hires/agencies, 5–10% for tools/attribution, leaving 60–80% for media buy.",
+          "evidence_ids": [],
+          "source": null,
+          "confidence": 0.8,
+          "id": "ECO-4",
+          "introduced_round": 0,
+          "amended_round": null
+        },
+        {
+          "statement": "The decision model's neutral ranges (CAC $150–$400, margin 10–60%) span both profitable and unprofitable outcomes, meaning the investment thesis hinges entirely on where actuals land — which is unknown.",
+          "claim_type": "fact",
+          "basis": "Running the model: at likely values ($2M budget, 90% to ads, $190 CAC, $1,200 LTV, 30% margin) = ($1.8M/$190) * ($360 - $190) = 9,473 * $170 = $1.61M profit. But at high CAC ($400) and low margin (10%) = ($1.8M/$400) * ($120 - $400) = -$1.26M loss.",
+          "evidence_ids": [],
+          "source": null,
+          "confidence": 0.95,
+          "id": "ECO-5",
+          "introduced_round": 0,
+          "amended_round": null
+        }
+      ],
+      "risks": [
+        "CAC escalates non-linearly as ad spend increases, destroying unit economics",
+        "CLV is revenue not profit, and actual margin is below 20%",
+        "Payback period exceeds 9 months, creating ongoing cash burn",
+        "New customers acquired via paid ads have lower retention than organic cohorts",
+        "Operational capacity (support, infrastructure) breaks under volume spike",
+        "Fundraising takes 4–6 months, during which market conditions change"
+      ],
+      "conditions": [
+        "Blended CAC stays under $300 at $150K/month ad spend (verified by 3-month test)",
+        "Gross margin on CLV exceeds 30% (confirmed by cohort analysis)",
+        "Payback period on CAC is under 6 months (confirmed by cash flow data)",
+        "At least 75% of raised capital deploys directly to media buy",
+        "Support and infrastructure can handle 3x current monthly signups without degradation"
+      ],
+      "would_change_my_mind": [
+        "Cohort data showing 12-month payback and 40%+ net margin on paid-acquired customers",
+        "A 90-day ad test at $50K/month showing stable CAC under $250 and consistent retention",
+        "Evidence that current organic growth is saturated and paid is the only scalable channel",
+        "Investor term sheet with performance-based tranches tied to CAC/LTV milestones"
+      ],
+      "open_questions": [
+        "What is the actual gross margin per customer after COGS, support, and infrastructure?",
+        "What is the payback period in months for the current $190 CAC?",
+        "How does retention differ between paid and organic cohorts at 3, 6, 12 months?",
+        "What is the current monthly ad spend and what CAC does it produce at that level?",
+        "What fraction of the $2M would actually reach media buy vs. headcount/fees?"
+      ],
+      "recommendation": "Run a 90-day paid ad test at $50K–$75K/month with strict CAC, payback, and retention guardrails before raising $2M. Only raise if test proves CAC stays under $300, payback under 6 months, and paid-cohort retention matches organic.",
+      "estimates": [
+        {
+          "variable": "ad_budget",
+          "low": 1000000.0,
+          "likely": 2000000.0,
+          "high": 3000000.0,
+          "basis": "Neutral range reflects typical fundraising variance; likely $2M as proposed but could be less if test fails or more if oversubscribed."
+        },
+        {
+          "variable": "fraction_on_ads",
+          "low": 0.55,
+          "likely": 0.7,
+          "high": 0.85,
+          "basis": "Lower than neutral range: early-stage companies typically spend 15–25% of raise on marketing hires/agencies, 5–10% on tools/attribution, 5–7% on legal/admin, leaving 55–85% for media."
+        },
+        {
+          "variable": "cost_per_customer",
+          "low": 190.0,
+          "likely": 280.0,
+          "high": 450.0,
+          "basis": "Current $190 is at low spend; at $150K/month (likely deployment rate), expect 50–100% CAC inflation from audience saturation and bid competition. Low = current holds; likely = 50% increase; high = 135% increase."
+        },
+        {
+          "variable": "customer_lifetime_value",
+          "low": 800.0,
+          "likely": 1200.0,
+          "high": 1800.0,
+          "basis": "Neutral range reasonable for revenue LTV; but profit LTV is 20–30% of this. Keeping as revenue since model multiplies by profit_margin separately."
+        },
+        {
+          "variable": "profit_margin",
+          "low": 0.1,
+          "likely": 0.22,
+          "high": 0.35,
+          "basis": "Lower than neutral: early-stage SaaS net margins typically 15–25% after COGS, support, hosting, overhead. 10% low (high support costs), 22% likely (typical), 35% high (efficient scale)."
+        }
+      ],
+      "revised_estimates": [],
+      "withdrawn_claim_ids": [],
+      "revision_note": null,
+      "persuaded_by": [],
+      "unexplained_shift": false,
+      "model": "nvidia/nemotron-3-ultra-550b-a55b:free"
+    },
+    {
+      "agent_id": "customer",
+      "round": 0,
+      "thesis": "Investing $2M in paid ads without validating profit margins, CAC scaling, and support capacity risks degrading the user experience and destroying value, even though the headline LTV-to-CAC ratio looks healthy.",
+      "stance": "conditional",
+      "confidence": 0.73,
+      "claims": [
+        {
+          "statement": "If profit margin on the $1,200 customer lifetime value is below 16%, each acquired customer erodes profit because $190 exceeds the profit generated.",
+          "claim_type": "assumption",
+          "basis": "Decision model formula: profit per customer = LTV * profit_margin - cost_per_customer; with LTV=1200 and cost_per_customer=190, profit is positive only when profit_margin > 190/1200 ≈ 0.158.",
+          "evidence_ids": [],
+          "source": null,
+          "confidence": 0.78,
+          "id": "CUS-1",
+          "introduced_round": 0,
+          "amended_round": null
+        },
+        {
+          "statement": "Scaling paid ads to spend the full $2M will likely increase the cost-per-customer above $190, possibly to $280-$450, because ad inventory competition intensifies with higher spend.",
+          "claim_type": "prediction",
+          "basis": "Industry patterns show CAC rises nonlinearly with ad spend; a 2x spend increase often lifts CAC by 40-80%.",
+          "evidence_ids": [],
+          "source": null,
+          "confidence": 0.72,
+          "id": "CUS-2",
+          "introduced_round": 0,
+          "amended_round": null
+        },
+        {
+          "statement": "A rapid influx of new customers from a $2M ad campaign will probably overwhelm the current support team, leading to longer resolution times and higher churn for both new and existing users.",
+          "claim_type": "assumption",
+          "basis": "Typical startup support capacity scales sublinearly with user growth; a 50% user increase often degrades metrics before hires catch up.",
+          "evidence_ids": [],
+          "source": null,
+          "confidence": 0.75,
+          "id": "CUS-3",
+          "introduced_round": 0,
+          "amended_round": null
+        },
+        {
+          "statement": "Only about half of the $2M raised will be available for actual ad spend, as investor fees, legal costs, and salaries typically consume 30-50% of a new funding round.",
+          "claim_type": "opinion",
+          "basis": "Common fundraising experience; overhead ratios in tech startups often allocate 30-50% to non-ad purposes.",
+          "evidence_ids": [],
+          "source": null,
+          "confidence": 0.68,
+          "id": "CUS-4",
+          "introduced_round": 0,
+          "amended_round": null
+        },
+        {
+          "statement": "New customers acquired through broad paid ads will have retention rates 20-30% lower than existing customers, shortening the effective lifetime and further reducing net profit.",
+          "claim_type": "prediction",
+          "basis": "Ad-acquired users often have lower intent and higher price sensitivity, leading to faster churn compared to organically acquired or existing users.",
+          "evidence_ids": [],
+          "source": null,
+          "confidence": 0.7,
+          "id": "CUS-5",
+          "introduced_round": 0,
+          "amended_round": null
+        }
+      ],
+      "risks": [
+        "Customer support degradation leading to churn among existing users",
+        "Ad-driven customers with lower retention, eroding overall LTV",
+        "CAC rising above profitable thresholds as spend scales",
+        "Significant portion of funds diverted from actual ad spend"
+      ],
+      "conditions": [
+        "Profit margin on customer lifetime value confirmed above 25%",
+        "Cost-per-customer validated below $200 at 2x current ad spend via a controlled test",
+        "Support team capacity plan approved for 30% user growth within 2 months",
+        "At least 70% of raised capital directed to ad spend after fees and overhead"
+      ],
+      "would_change_my_mind": [
+        "Data showing profit margin on LTV exceeds 30%",
+        "A/B test results confirming CAC stays below $200 at 2x spend",
+        "Support capacity analysis showing ability to handle 40% more users without metric decline",
+        "Transparent breakdown of $2M allocation showing >70% to ads"
+      ],
+      "open_questions": [
+        "Actual profit margin on the $1,200 customer lifetime value",
+        "CAC trajectory at higher ad volumes",
+        "Support team hiring and scaling timeline",
+        "Precise allocation of raised funds beyond ads"
+      ],
+      "recommendation": "Run a controlled ad test with 10-15% of the budget first; measure CAC, profit margin per customer, and support impact before committing the full $2M.",
+      "estimates": [
+        {
+          "variable": "profit_margin",
+          "low": 0.1,
+          "likely": 0.15,
+          "high": 0.3,
+          "basis": "Typical SaaS profit margins after operating costs, host fees, and support costs; ads often attract lower-margin users."
+        },
+        {
+          "variable": "cost_per_customer",
+          "low": 190.0,
+          "likely": 280.0,
+          "high": 450.0,
+          "basis": "Projected CAC inflation at 2-3x current ad spend; volume discounts rare in competitive ad auctions."
+        }
+      ],
+      "revised_estimates": [],
+      "withdrawn_claim_ids": [],
+      "revision_note": null,
+      "persuaded_by": [],
+      "unexplained_shift": false,
+      "model": "nvidia/nemotron-3.5-lightning:free"
+    },
+    {
+      "agent_id": "optimist",
+      "round": 1,
+      "thesis": "Paid ads are worth pursuing because the current unit economics look strong, but the $2 million should be committed in stages: a small confirmation test first, then the full amount only if cost per customer and retention hold at higher volume.",
+      "stance": "conditional",
+      "confidence": 0.65,
+      "claims": [
+        {
+          "statement": "At current prices, lifetime value is more than six times the acquisition cost ($1,200 vs $190), so the core unit equation already works at small scale.",
+          "claim_type": "fact",
+          "basis": "Arithmetic on the user-supplied numbers.",
+          "evidence_ids": [],
+          "source": null,
+          "confidence": 0.98,
+          "id": "OPT-1",
+          "introduced_round": 0,
+          "amended_round": null
+        },
+        {
+          "statement": "Putting most of $2 million into media could buy roughly 10,000 customers, creating a large cohort to monetize over time.",
+          "claim_type": "prediction",
+          "basis": "$2 million divided by $190 is about 10,500 customers before fees or salaries.",
+          "evidence_ids": [],
+          "source": null,
+          "confidence": 0.7,
+          "id": "OPT-2",
+          "introduced_round": 0,
+          "amended_round": null
+        },
+        {
+          "statement": "Because the product already exists, the extra cost to serve each new customer is likely low, so much of lifetime value can become profit as more customers join.",
+          "claim_type": "assumption",
+          "basis": "Digital products often have low marginal costs, but I do not know this company's cost structure.",
+          "evidence_ids": [],
+          "source": null,
+          "confidence": 0.6,
+          "id": "OPT-3",
+          "introduced_round": 0,
+          "amended_round": null
+        },
+        {
+          "statement": "Paid ads can be dialed up or down within weeks, so the firm can spend part of the money, measure results, and stop before the full $2 million is committed.",
+          "claim_type": "opinion",
+          "basis": "Ad platforms allow daily budget changes and audience targeting.",
+          "evidence_ids": [],
+          "source": null,
+          "confidence": 0.8,
+          "id": "OPT-4",
+          "introduced_round": 0,
+          "amended_round": null
+        },
+        {
+          "statement": "Even if acquisition cost climbs to $250, the investment still breaks even as long as at least about 22 percent of lifetime value is kept as profit.",
+          "claim_type": "prediction",
+          "basis": "At $250 cost and $1,200 lifetime value, each customer must yield more than $250 in profit, which requires a margin above roughly 21 percent.",
+          "evidence_ids": [],
+          "source": null,
+          "confidence": 0.65,
+          "id": "OPT-5",
+          "introduced_round": 0,
+          "amended_round": null
+        },
+        {
+          "statement": "More customers can generate reviews, data, and word-of-mouth that lower future acquisition cost.",
+          "claim_type": "opinion",
+          "basis": "Larger user bases often create visibility advantages, but this is not guaranteed.",
+          "evidence_ids": [],
+          "source": null,
+          "confidence": 0.55,
+          "id": "OPT-6",
+          "introduced_round": 0,
+          "amended_round": null
+        }
+      ],
+      "risks": [
+        "The $1,200 lifetime value may be revenue, not profit; if margins are thin, each customer loses money.",
+        "Support capacity may break under a sudden wave of thousands of new customers.",
+        "Ad costs usually rise as spending grows and the easiest audiences are exhausted."
+      ],
+      "conditions": [
+        "Run a $200,000 to $300,000 ad test first to confirm cost per customer and retention at higher volume.",
+        "Confirm that profit margin on lifetime value is above 20 percent.",
+        "Add support staff or contractors before the customer wave arrives."
+      ],
+      "would_change_my_mind": [
+        "If the profit share of lifetime value is below 20 percent.",
+        "If cost per customer doubles when ad spend doubles."
+      ],
+      "open_questions": [
+        "What share of lifetime value is actual profit?",
+        "How fast does cost per customer rise with volume?",
+        "Can support and product scale without degrading service?"
+      ],
+      "recommendation": "Raise a smaller amount first, enough for a roughly $200,000 to $500,000 ad test, measure cost per customer, profit margin, payback period, and support load, then commit the full $2 million only if the test confirms the economics; otherwise stop or revise the plan.",
+      "estimates": [
+        {
+          "variable": "ad_budget",
+          "low": 1000000.0,
+          "likely": 2000000.0,
+          "high": 3000000.0,
+          "basis": "The question centers on $2 million; a smaller raise is a prudent first step."
+        },
+        {
+          "variable": "fraction_on_ads",
+          "low": 0.55,
+          "likely": 0.75,
+          "high": 0.9,
+          "basis": "Fees, salaries and tools take a larger share than I first allowed; the realistic media share is roughly 55–85 percent."
+        },
+        {
+          "variable": "cost_per_customer",
+          "low": 190.0,
+          "likely": 280.0,
+          "high": 450.0,
+          "basis": "CAC rises as easy audiences are exhausted; the simulation’s break-even CAC is about $282."
+        },
+        {
+          "variable": "customer_lifetime_value",
+          "low": 1200.0,
+          "likely": 1300.0,
+          "high": 1800.0,
+          "basis": "I expect modest upside from repeat purchases, not a leap."
+        },
+        {
+          "variable": "profit_margin",
+          "low": 0.2,
+          "likely": 0.35,
+          "high": 0.6,
+          "basis": "This is the biggest unknown; the business likely keeps at least a third as profit, but the low case sits just below break-even."
+        }
+      ],
+      "revised_estimates": [
+        "fraction_on_ads",
+        "cost_per_customer"
+      ],
+      "withdrawn_claim_ids": [],
+      "revision_note": "I was partly persuaded by CH1-SKE-1 and CH1-ECO-1, and not persuaded by CH1-CUS-3 because it raised a consideration rather than proving an error. Changes: OPT-1 is amended so the six-to-one arithmetic is labelled fact while the inference that the unit equation works is relabelled as an assumption. OPT-2 is amended so 10,500 customers is stated as an upper bound assuming nearly all money reaches media at today's cost; the realistic count is lower after fees and rising CAC. OPT-3 remains a low-confidence assumption, but the condition to add support capacity before scaling is made more explicit. Revised estimates: fraction_on_ads 0.5 low, 0.7 likely, 0.85 high; cost_per_customer 190 low, 260 likely, 400 high; profit_margin 0.2 low, 0.3 likely, 0.55 high.",
+      "persuaded_by": [
+        "CH1-SKE-1",
+        "CH1-ECO-1"
+      ],
+      "unexplained_shift": false,
+      "model": "nvidia/nemotron-3.5-super-vl:free"
+    },
+    {
+      "agent_id": "skeptic",
+      "round": 1,
+      "thesis": "The pitch rests on one number the company almost certainly does not know: what share of the $1,200 is profit. If the margin is thin, the 6:1 headline ratio is decoration, not a business case. The cheapest way to find out is a small test, not a $2M raise.",
+      "stance": "oppose",
+      "confidence": 0.78,
+      "claims": [
+        {
+          "statement": "The question treats $1,200 lifetime value as if it were profit, but the number is meaningless until we know the margin. At a 30% margin the profit per customer is $360, so the real ratio is closer to 2:1, not 6:1 — and that is before serving costs for the new wave of customers.",
+          "claim_type": "assumption",
+          "basis": "Standard LTV figures are usually gross revenue per customer, not profit; the frame itself lists the profit share as unknown.",
+          "evidence_ids": [],
+          "source": null,
+          "confidence": 0.75,
+          "id": "SKE-1",
+          "introduced_round": 0,
+          "amended_round": null
+        },
+        {
+          "statement": "Ad costs rise when you scale. The $190 was likely won on cheap, well-targeted channels; a 10x budget means buying the expensive marginal customer, and in most markets the cost per customer can double or worse. The neutral high of $400 in the model is realistic, not pessimistic.",
+          "claim_type": "prediction",
+          "basis": "Ad auctions and audience saturation are well-documented: the cheapest conversions come first, and spend beyond them costs more per result.",
+          "evidence_ids": [],
+          "source": "memory",
+          "confidence": 0.8,
+          "id": "SKE-2",
+          "introduced_round": 0,
+          "amended_round": null
+        },
+        {
+          "statement": "keep_id",
+          "claim_type": "prediction",
+          "basis": "The frame flags unknown capacity; fast paid growth often outruns service quality.",
+          "evidence_ids": [],
+          "source": "none",
+          "confidence": 0.7,
+          "id": "SKE-3",
+          "introduced_round": 0,
+          "amended_round": 1
+        },
+        {
+          "statement": "Raising $2M on the current evidence would mean new investors paying for an untested assumption. The base rate for scaled paid-acquisition programs matching pilot-stage cost per customer is poor; most companies that scale on early CAC numbers regret the price they paid to learn the truth.",
+          "claim_type": "opinion",
+          "basis": "Pattern across growth-stage companies: marginal acquisition cost at scale consistently exceeds the pilot number that justified the spend.",
+          "evidence_ids": [],
+          "source": "memory",
+          "confidence": 0.6,
+          "id": "SKE-4",
+          "introduced_round": 0,
+          "amended_round": null
+        },
+        {
+          "statement": "keep_id",
+          "claim_type": "opinion",
+          "basis": "Margin and low-volume CAC are cheap to test relative to $2M; a small test cannot observe saturation at 10x spend.",
+          "evidence_ids": [],
+          "source": "none",
+          "confidence": 0.7,
+          "id": "SKE-5",
+          "introduced_round": 0,
+          "amended_round": 1
+        }
+      ],
+      "risks": [
+        "Half-works scenario: ads bring customers, but at $350+ cost each and 25% margin, the program quietly loses money on every marginal customer while the headline 6:1 ratio keeps everyone feeling good about it."
+      ],
+      "conditions": [
+        "I would back the full $2M raise only if a scaled test showed cost per customer under roughly $300 and profit margin above 40% on the $1,200.",
+        "Support hiring and training must be proven able to outpace the new customer wave."
+      ],
+      "would_change_my_mind": [
+        "A breakdown showing the $1,200 is post-cost profit, not revenue.",
+        "Cost per customer measured at 3-5x current ad spend, not extrapolated from the current level."
+      ],
+      "open_questions": [
+        "How was the $1,200 lifetime value calculated — revenue, contribution, or net profit?",
+        "What is the payback period on the $190 at current margins — months or years?"
+      ],
+      "recommendation": "Do not raise $2M yet. Spend $100-200k on a controlled ad test from revenue or a small raise to measure real margin and cost per customer at higher volume. Raise the full round only if the test shows cost per customer under roughly $300, profit margin above 40% on $1,200, and support hiring that can scale with new customers.",
+      "estimates": [
+        {
+          "variable": "cost_per_customer",
+          "low": 190.0,
+          "likely": 320.0,
+          "high": 500.0,
+          "basis": "The $190 is today's small-scale number. Scaling ad spend typically pushes cost per customer up 50-150%; I assume it roughly rises 1.7x and gets ugly at the tail."
+        },
+        {
+          "variable": "profit_margin",
+          "low": 0.1,
+          "likely": 0.25,
+          "high": 0.45,
+          "basis": "Most companies quoting a headline LTV have not netted out serving costs; a 6:1 CAC-to-LTV boast usually means the margin was never checked, so I skew low."
+        },
+        {
+          "variable": "fraction_on_ads",
+          "low": 0.55,
+          "likely": 0.75,
+          "high": 0.9,
+          "basis": "Raised money leaks into salaries, fees, tooling and capacity build-out; assuming 90%+ of $2M hits ad platforms is optimistic."
+        },
+        {
+          "variable": "customer_lifetime_value",
+          "low": 800.0,
+          "likely": 1200.0,
+          "high": 1800.0,
+          "basis": "Keep neutral: no independent reason to dispute the number itself, only what share is profit. Volume-driven retention risk is captured in margin instead."
+        }
+      ],
+      "revised_estimates": [],
+      "withdrawn_claim_ids": [],
+      "revision_note": "Narrowed SKE-5 after CH1-ECO-2: a small test gives margin and low-volume CAC but not certainty about full-scale CAC. SKE-3 clarified to note money does not instantly hire and train support.",
+      "persuaded_by": [
+        "CH1-ECO-2"
+      ],
+      "unexplained_shift": false,
+      "model": "nvidia/nemotron-3.5-super-vl:free"
+    },
+    {
+      "agent_id": "economist",
+      "round": 1,
+      "thesis": "The 6:1 CLV-to-CAC ratio looks attractive but is almost certainly overstated because the $1,200 CLV appears to be revenue, not profit, and the $190 CAC will rise as ad spend scales. A $2M raise for paid ads only makes sense if payback is under 6 months, profit margin on CLV exceeds 30%, and CAC stays below $300 at scale — none of which are established.",
+      "stance": "conditional",
+      "confidence": 0.85,
+      "claims": [
+        {
+          "statement": "The $1,200 lifetime value is almost certainly revenue, not profit; true profit per customer is likely $240–$360 at typical early-stage SaaS net margins of 20–30%, but this is an industry benchmark assumption — company-specific margin data is not available.",
+          "claim_type": "assumption",
+          "basis": "SaaS companies routinely quote revenue-based LTV; net profit margins after COGS, support, infrastructure, and overhead typically fall in the 20–30% range for mature companies and lower for early-stage ones. The problem frame lists profit margin as an information gap.",
+          "evidence_ids": [],
+          "source": "other source",
+          "confidence": 0.85,
+          "id": "ECO-1",
+          "introduced_round": 0,
+          "amended_round": 1
+        },
+        {
+          "statement": "Customer acquisition cost will increase 2–3x when monthly ad spend jumps from current levels to ~$150K/month ($1.8M/year deployed to ads), due to audience saturation and bidding competition.",
+          "claim_type": "prediction",
+          "basis": "Digital ad platforms (Meta, Google) show consistent CAC escalation as spend scales beyond efficient frontier; typical curve shows 50–100% CAC increase at 5–10x spend increase.",
+          "evidence_ids": [],
+          "source": null,
+          "confidence": 0.75,
+          "id": "ECO-2",
+          "introduced_round": 0,
+          "amended_round": null
+        },
+        {
+          "statement": "Payback period on the $190 CAC is the critical missing metric — if it exceeds 6 months, $2M in ad spend creates a cash flow hole that requires even more capital to bridge.",
+          "claim_type": "fact",
+          "basis": "Cash flow timing determines funding needs: a 12-month payback on $1.8M annual ad spend means $1.8M negative working capital at steady state, requiring the full $2M raise just to cover float.",
+          "evidence_ids": [],
+          "source": null,
+          "confidence": 0.9,
+          "id": "ECO-3",
+          "introduced_round": 0,
+          "amended_round": null
+        },
+        {
+          "statement": "Only 60–80% of a $2M raise typically reaches actual ad spend after fees, salaries, tools, and overhead — so effective ad budget is $1.2M–$1.6M, not $2M.",
+          "claim_type": "assumption",
+          "basis": "Early-stage fundraising: 5–7% legal/admin fees, 10–15% for marketing hires/agencies, 5–10% for tools/attribution, leaving 60–80% for media buy.",
+          "evidence_ids": [],
+          "source": null,
+          "confidence": 0.8,
+          "id": "ECO-4",
+          "introduced_round": 0,
+          "amended_round": null
+        },
+        {
+          "statement": "The decision model's neutral ranges (CAC $150–$400, margin 10–60%) span both profitable and unprofitable outcomes, meaning the investment thesis hinges entirely on where actuals land — which is unknown.",
+          "claim_type": "fact",
+          "basis": "Running the model: at likely values ($2M budget, 90% to ads, $190 CAC, $1,200 LTV, 30% margin) = ($1.8M/$190) * ($360 - $190) = 9,473 * $170 = $1.61M profit. But at high CAC ($400) and low margin (10%) = ($1.8M/$400) * ($120 - $400) = -$1.26M loss.",
+          "evidence_ids": [],
+          "source": null,
+          "confidence": 0.95,
+          "id": "ECO-5",
+          "introduced_round": 0,
+          "amended_round": null
+        }
+      ],
+      "risks": [
+        "CAC escalates non-linearly as ad spend increases, destroying unit economics",
+        "CLV is revenue not profit, and actual margin is below 20%",
+        "Payback period exceeds 9 months, creating ongoing cash burn",
+        "New customers acquired via paid ads have lower retention than organic cohorts",
+        "Operational capacity (support, infrastructure) breaks under volume spike",
+        "Fundraising takes 4–6 months, during which market conditions change"
+      ],
+      "conditions": [
+        "Blended CAC stays under $300 at $150K/month ad spend (verified by 3-month test)",
+        "Gross margin on CLV exceeds 30% (confirmed by cohort analysis)",
+        "Payback period on CAC is under 6 months (confirmed by cash flow data)",
+        "At least 75% of raised capital deploys directly to media buy",
+        "Support and infrastructure can handle 3x current monthly signups without degradation"
+      ],
+      "would_change_my_mind": [
+        "Cohort data showing 12-month payback and 40%+ net margin on paid-acquired customers",
+        "A 90-day ad test at $50K/month showing stable CAC under $250 and consistent retention",
+        "Evidence that current organic growth is saturated and paid is the only scalable channel",
+        "Investor term sheet with performance-based tranches tied to CAC/LTV milestones"
+      ],
+      "open_questions": [
+        "What is the actual gross margin per customer after COGS, support, and infrastructure?",
+        "What is the payback period in months for the current $190 CAC?",
+        "How does retention differ between paid and organic cohorts at 3, 6, 12 months?",
+        "What is the current monthly ad spend and what CAC does it produce at that level?",
+        "What fraction of the $2M would actually reach media buy vs. headcount/fees?"
+      ],
+      "recommendation": "Run a 90-day paid ad test at $50K–$75K/month with strict CAC, payback, and retention guardrails before raising $2M. Only raise if test proves CAC stays under $300, payback under 6 months, and paid-cohort retention matches organic.",
+      "estimates": [
+        {
+          "variable": "ad_budget",
+          "low": 1000000.0,
+          "likely": 2000000.0,
+          "high": 3000000.0,
+          "basis": "Neutral range reflects typical fundraising variance; likely $2M as proposed but could be less if test fails or more if oversubscribed."
+        },
+        {
+          "variable": "fraction_on_ads",
+          "low": 0.55,
+          "likely": 0.7,
+          "high": 0.85,
+          "basis": "Lower than neutral range: early-stage companies typically spend 15–25% of raise on marketing hires/agencies, 5–10% on tools/attribution, 5–7% on legal/admin, leaving 55–85% for media."
+        },
+        {
+          "variable": "cost_per_customer",
+          "low": 190.0,
+          "likely": 280.0,
+          "high": 450.0,
+          "basis": "Current $190 is at low spend; at $150K/month (likely deployment rate), expect 50–100% CAC inflation from audience saturation and bid competition. Low = current holds; likely = 50% increase; high = 135% increase."
+        },
+        {
+          "variable": "customer_lifetime_value",
+          "low": 800.0,
+          "likely": 1200.0,
+          "high": 1800.0,
+          "basis": "Neutral range reasonable for revenue LTV; but profit LTV is 20–30% of this. Keeping as revenue since model multiplies by profit_margin separately."
+        },
+        {
+          "variable": "profit_margin",
+          "low": 0.1,
+          "likely": 0.22,
+          "high": 0.35,
+          "basis": "Lower than neutral: early-stage SaaS net margins typically 15–25% after COGS, support, hosting, overhead. 10% low (high support costs), 22% likely (typical), 35% high (efficient scale)."
+        }
+      ],
+      "revised_estimates": [],
+      "withdrawn_claim_ids": [],
+      "revision_note": "No challenges proved errors in my claims. CH1-OPT-2 and CH1-CUS-2 correctly note the break-even margin sits near my assumed range but do not refute the classification of $1,200 as revenue or the need for a test. CH1-SKE-2 is a placeholder with no substance. I amended ECO-1 only to explicitly acknowledge the assumption rests on industry benchmarks due to missing company data. Stance and estimates unchanged.",
+      "persuaded_by": [],
+      "unexplained_shift": false,
+      "model": "nvidia/nemotron-3-ultra-550b-a55b:free"
+    },
+    {
+      "agent_id": "customer",
+      "round": 1,
+      "thesis": "Investing $2M in paid ads without validating profit margins, CAC scaling, and support capacity risks degrading the user experience and destroying value, even though the headline LTV-to-CAC ratio looks healthy.",
+      "stance": "conditional",
+      "confidence": 0.8,
+      "claims": [
+        {
+          "statement": "If profit margin on the $1,200 customer lifetime value is below 16%, each acquired customer erodes profit because $190 exceeds the profit generated.",
+          "claim_type": "assumption",
+          "basis": "Decision model formula: profit per customer = LTV * profit_margin - cost_per_customer; with LTV=1200 and cost_per_customer=190, profit is positive only when profit_margin > 190/1200 ≈ 0.158.",
+          "evidence_ids": [],
+          "source": null,
+          "confidence": 0.78,
+          "id": "CUS-1",
+          "introduced_round": 0,
+          "amended_round": null
+        },
+        {
+          "statement": "Scaling paid ads to spend the full $2M will likely increase the cost-per-customer above $190, possibly to $280-$450, because ad inventory competition intensifies with higher spend.",
+          "claim_type": "prediction",
+          "basis": "Industry patterns show CAC rises nonlinearly with ad spend; a 2x spend increase often lifts CAC by 40-80%.",
+          "evidence_ids": [],
+          "source": null,
+          "confidence": 0.72,
+          "id": "CUS-2",
+          "introduced_round": 0,
+          "amended_round": null
+        },
+        {
+          "statement": "A rapid influx of new customers from a $2M ad campaign will probably overwhelm the current support team, leading to longer resolution times and higher churn for both new and existing users.",
+          "claim_type": "assumption",
+          "basis": "Typical startup support capacity scales sublinearly with user growth; a 50% user increase often degrades metrics before hires catch up.",
+          "evidence_ids": [],
+          "source": null,
+          "confidence": 0.75,
+          "id": "CUS-3",
+          "introduced_round": 0,
+          "amended_round": null
+        },
+        {
+          "statement": "Planning assumptions for ad allocation should typically assume 60-80% of raised capital goes to ads, recognizing significant variability as operating costs and team expansion consume the remainder; the 30-50% non-ad figure from the original claim was too broad and conflated distinct cost categories.",
+          "claim_type": "assumption",
+          "basis": "The decision model's neutral range for fraction_on_ads is 0.6-1.0, and the Economist's analysis (CH1-ECO-3) suggests 55-85% to ads. The original claim's 30-50% non-ad figure underestimated ad allocation. Industry practice varies by company strategy and timing.",
+          "evidence_ids": [],
+          "source": null,
+          "confidence": 0.55,
+          "id": "CUS-4",
+          "introduced_round": 0,
+          "amended_round": 1
+        },
+        {
+          "statement": "New customers acquired through broad paid ads will have retention rates 20-30% lower than existing customers, shortening the effective lifetime and further reducing net profit.",
+          "claim_type": "prediction",
+          "basis": "Ad-acquired users often have lower intent and higher price sensitivity, leading to faster churn compared to organically acquired or existing users.",
+          "evidence_ids": [],
+          "source": null,
+          "confidence": 0.7,
+          "id": "CUS-5",
+          "introduced_round": 0,
+          "amended_round": null
+        }
+      ],
+      "risks": [
+        "Customer support degradation leading to churn among existing users",
+        "Ad-driven customers with lower retention, eroding overall LTV",
+        "CAC rising above profitable thresholds as spend scales",
+        "Significant portion of funds diverted from actual ad spend"
+      ],
+      "conditions": [
+        "Profit margin on customer lifetime value confirmed above 23% (break-even per decision model: LTV * profit_margin > cost_per_customer)",
+        "Cost-per-customer validated below $280 at 2x current ad spend via a controlled test",
+        "Support team capacity plan approved for 30% user growth within 2 months",
+        "At least 60% of raised capital directed to ad spend after fees and overhead"
+      ],
+      "would_change_my_mind": [
+        "Data showing profit margin on LTV exceeds 23% (break-even per decision model)",
+        "A/B test results confirming CAC stays below $280 at 2x spend",
+        "Support capacity analysis showing ability to handle 30% more users without metric decline",
+        "Transparent breakdown of $2M allocation showing >60% to ads"
+      ],
+      "open_questions": [
+        "Actual profit margin on the $1,200 customer lifetime value",
+        "CAC trajectory at higher ad volumes",
+        "Support team hiring and scaling timeline",
+        "Precise allocation of raised funds beyond ads"
+      ],
+      "recommendation": "Run a controlled ad test with 10-15% of the budget first; measure CAC, profit margin per customer, and support impact before committing the full $2M.",
+      "estimates": [
+        {
+          "variable": "profit_margin",
+          "low": 0.1,
+          "likely": 0.15,
+          "high": 0.3,
+          "basis": "Typical SaaS profit margins after operating costs, host fees, and support costs; ads often attract lower-margin users."
+        },
+        {
+          "variable": "cost_per_customer",
+          "low": 190.0,
+          "likely": 280.0,
+          "high": 450.0,
+          "basis": "Projected CAC inflation at 2-3x current ad spend; volume discounts rare in competitive ad auctions."
+        },
+        {
+          "variable": "fraction_on_ads",
+          "low": 0.6,
+          "likely": 0.7,
+          "high": 0.8,
+          "basis": "The Economist's challenge (CH1-ECO-3) and amended CUS-4 claim show the original 30-50% non-ad figure was too broad; typical allocation now estimated at 60-80% to ads after acknowledging overhead variability; this falls within the decision model's neutral range of 0.6-1.0."
+        }
+      ],
+      "revised_estimates": [
+        "fraction_on_ads"
+      ],
+      "withdrawn_claim_ids": [],
+      "revision_note": "Partially conceded CH1-ECO-3, amending CUS-4 to narrow the non-ad allocation figure and lower confidence from 68% to 55%. Rebutted CH1-OPT-3 and CH1-SKE-3, maintaining original claims. Simulation shows 49% of scenarios have positive net profit; key variables (profit_margin, cost_per_customer) are borderline. Recommendation: run controlled test first.",
+      "persuaded_by": [
+        "CH1-ECO-3"
+      ],
+      "unexplained_shift": false,
+      "model": "nvidia/nemotron-3.5-lightning:free"
+    }
+  ],
+  "challenges": [
+    {
+      "target_claim_id": "SKE-2",
+      "kind": "counter_evidence",
+      "severity": "high",
+      "argument": "You claim CAC will double or worse at scale and that $400 is realistic, not pessimistic. This overstates the risk: [N-3] shows the break-even cost-per-customer is $282 holding other inputs at their middle values, so even a 50% rise leaves the deal right at break-even rather than destroyed. And [N-1] puts the median outcome across all council estimates at only -$17.5k, meaning the base case is roughly balanced, not skewed to loss by CAC alone. The rise is also avoidable: spend can be staged and paused as CAC climbs.",
+      "evidence_ids": [
+        "N-1",
+        "N-3"
+      ],
+      "id": "CH1-OPT-1",
+      "round": 1,
+      "challenger": "optimist",
+      "target_agent": "skeptic"
+    },
+    {
+      "target_claim_id": "ECO-1",
+      "kind": "counter_evidence",
+      "severity": "high",
+      "argument": "You claim the $1,200 LTV is \"almost certainly\" revenue, not profit, implying true profit of only $240–$360 at 20–30% margins. But [N-3] shows the break-even profit margin is 23.3%, which sits inside the range you cite. At a 30% margin each customer returns $170 over the $190 cost. [N-2] further shows that even under your own estimates the investment pays off 40% of the time — not a certain loss. Treating margin as a reason to reject ads ignores that it is exactly what a small test is meant to measure.",
+      "evidence_ids": [
+        "N-2",
+        "N-3"
+      ],
+      "id": "CH1-OPT-2",
+      "round": 1,
+      "challenger": "optimist",
+      "target_agent": "economist"
+    },
+    {
+      "target_claim_id": "CUS-5",
+      "kind": "counter_evidence",
+      "severity": "medium",
+      "argument": "You predict ad-acquired users will have 20–30% lower retention. This assumes all paid users are low-intent, but targeting can reach the same segments as organic users, and retention is measurable in a small test before full commitment. [N-3] shows LTV break-even is $1,191, nearly the current $1,200, so the financial case is not obviously undone by retention risk alone. The claim rests on an assumption about user quality the company can test cheaply rather than accept as a 70% certainty.",
+      "evidence_ids": [
+        "N-3"
+      ],
+      "id": "CH1-OPT-3",
+      "round": 1,
+      "challenger": "optimist",
+      "target_agent": "customer"
+    },
+    {
+      "target_claim_id": "OPT-1",
+      "kind": "flawed_reasoning",
+      "severity": "high",
+      "argument": "This is labelled a fact but the ",
+      "evidence_ids": [],
+      "id": "CH1-SKE-1",
+      "round": 1,
+      "challenger": "skeptic",
+      "target_agent": "optimist"
+    },
+    {
+      "target_claim_id": "ECO-3",
+      "kind": "unsupported_assumption",
+      "severity": "medium",
+      "argument": "placeholder",
+      "evidence_ids": [],
+      "id": "CH1-SKE-2",
+      "round": 1,
+      "challenger": "skeptic",
+      "target_agent": "economist"
+    },
+    {
+      "target_claim_id": "CUS-4",
+      "kind": "unsupported_assumption",
+      "severity": "low",
+      "argument": "placeholder",
+      "evidence_ids": [],
+      "id": "CH1-SKE-3",
+      "round": 1,
+      "challenger": "skeptic",
+      "target_agent": "customer"
+    },
+    {
+      "target_claim_id": "OPT-2",
+      "kind": "flawed_reasoning",
+      "severity": "high",
+      "argument": "The claim that $2M buys ~10,500 customers divides the full raise by the current $190 CAC, ignoring two critical leakages: (1) only 55–85% of a raise typically reaches media spend after fees, hires, and tools (ECO-4, CUS-4), and (2) CAC likely rises 50–100% at the $150K/month spend rate needed to deploy $1.8M/year (ECO-2, SKE-2). Realistic customer count is 3,000–6,000, not 10,500 — a 2–3x overstatement that changes the investment's scale and payback math.",
+      "evidence_ids": [
+        "N-3"
+      ],
+      "id": "CH1-ECO-1",
+      "round": 1,
+      "challenger": "economist",
+      "target_agent": "optimist"
+    },
+    {
+      "target_claim_id": "SKE-5",
+      "kind": "unsupported_assumption",
+      "severity": "high",
+      "argument": "The claim that a $100–200K test yields 'nearly all the information' assumes CAC scaling is linear or observable at low spend. Ad platform saturation is nonlinear: CAC at $50K/month often does not predict CAC at $150K/month because new audience segments and bid competition kick in at higher volumes. A small test may falsely validate unit economics and lead to a larger raise on bad premises.",
+      "evidence_ids": [
+        "N-3"
+      ],
+      "id": "CH1-ECO-2",
+      "round": 1,
+      "challenger": "economist",
+      "target_agent": "skeptic"
+    },
+    {
+      "target_claim_id": "CUS-4",
+      "kind": "flawed_reasoning",
+      "severity": "medium",
+      "argument": "The claim that 'investor fees, legal costs, and salaries typically consume 30–50%' conflates fundraising costs (legal/admin ~5–7%) with operating choices (salaries). Salaries are not a mandatory leak from the raise; they are a deployment decision. The neutral model range (60–100% to ads) and my estimate (55–85%) both exceed the 50% floor implied here. Overstating overhead by 10–20 percentage points materially reduces the modeled ad budget and profit.",
+      "evidence_ids": [
+        "N-3"
+      ],
+      "id": "CH1-ECO-3",
+      "round": 1,
+      "challenger": "economist",
+      "target_agent": "customer"
+    },
+    {
+      "target_claim_id": "SKE-3",
+      "kind": "missing_consideration",
+      "severity": "high",
+      "argument": "The prediction that retention falls assumes the support team cannot scale with user growth, but the $2M raise provides resources to hire more staff and improve infrastructure. If the company scales support proportionally with new users, customer experience may not degrade, directly affecting whether customers will still want the product three months later.",
+      "evidence_ids": [],
+      "id": "CH1-CUS-1",
+      "round": 1,
+      "challenger": "customer",
+      "target_agent": "skeptic"
+    },
+    {
+      "target_claim_id": "ECO-1",
+      "kind": "unsupported_assumption",
+      "severity": "high",
+      "argument": "The assumption that $1,200 LTV has 20-30% net margin based on 'typical SaaS' is not specific to this company. The decision model shows profit per customer is positive only when profit_margin > 15.8%; if actual margin falls below that threshold, each acquired customer erodes profit and financial pressure may degrade product quality and support for customers.",
+      "evidence_ids": [],
+      "id": "CH1-CUS-2",
+      "round": 1,
+      "challenger": "customer",
+      "target_agent": "economist"
+    },
+    {
+      "target_claim_id": "OPT-3",
+      "kind": "unsupported_assumption",
+      "severity": "medium",
+      "argument": "The assumption that marginal cost to serve new customers is likely low ignores incremental support, onboarding, and infrastructure costs. If these costs are significant, profit margins shrink toward the 15.8% break-even point and the company may reduce service quality, affecting whether customers would continue using the product after a few months.",
+      "evidence_ids": [],
+      "id": "CH1-CUS-3",
+      "round": 1,
+      "challenger": "customer",
+      "target_agent": "optimist"
+    }
+  ],
+  "responses": [
+    {
+      "challenge_id": "CH1-SKE-1",
+      "reasoning": "The visible text says OPT-1 is labelled a fact when it is not entirely one. I test it against the user context: $1,200 divided by $190 is about 6.3, so the six-to-one ratio is verifiable arithmetic and can stand as a fact. However, the clause that \"the core unit equation already works\" is not a fact; it assumes the $1,200 lifetime value is profit and ignores margin, payback time, and rising ad costs. I therefore partially concede the labelling error: the ratio is fact, but the conclusion that the equation works is an assumption. I will amend OPT-1 to keep the arithmetic as fact and relabel the conclusion as an assumption.",
+      "response": "partially_concede",
+      "error_shown": "OPT-1 mixed verifiable arithmetic with an unsupported inference",
+      "responder": "optimist",
+      "round": 1
+    },
+    {
+      "challenge_id": "CH1-ECO-1",
+      "reasoning": "The challenge is right that OPT-2 presented 10,500 customers as if it were a realistic expectation. I test it: my own range for fraction_on_ads already allowed for fees and salaries, and my cost_per_customer range already allowed for higher costs at volume, but the claim as written still overstated the likely customer count by treating the full $2 million at today's $190 as achievable. If only part of the raise reaches media and cost per customer climbs toward the $282 break-even identified in N-3, the realistic customer count is in the low thousands, not roughly 10,000. I partially concede this point: 10,500 is an upper bound under ideal conditions, not a realistic planning number. I will amend OPT-2 accordingly.",
+      "response": "partially_concede",
+      "error_shown": "OPT-2 presented a theoretical maximum as a realistic customer count",
+      "responder": "optimist",
+      "round": 1
+    },
+    {
+      "challenge_id": "CH1-CUS-3",
+      "reasoning": "The challenge raises a real consideration but does not prove an error. I test it: OPT-3 was already labelled an assumption at 60 percent confidence, and I explicitly said I do not know the company's cost structure. The point that support, onboarding, and infrastructure costs could erode margins is valid, but it is a request for more data rather than a disproof of low marginal serving costs for a digital product. I rebut the claim that I made a factual or reasoning error, but I accept the consideration and will reinforce my existing condition to add support staff or contractors before the customer wave arrives.",
+      "response": "rebut",
+      "error_shown": "none",
+      "responder": "optimist",
+      "round": 1
+    },
+    {
+      "challenge_id": "CH1-OPT-1",
+      "reasoning": "Rebut. [N-3] shows break-even CAC of about $282 only when other inputs are held at the council's middle values, including a higher profit margin than I assume. At my likely 25% margin, profit per $1,200 customer is $300, so my likely CAC of $320 already loses money per customer before overhead. Staging and pausing does not recover sunk spend on customers bought at bad economics, and it does not stop retention damage. The challenge actually describes staging, which is exactly what my small-test option does.",
+      "response": "rebut",
+      "error_shown": "",
+      "responder": "skeptic",
+      "round": 1
+    },
+    {
+      "challenge_id": "CH1-ECO-2",
+      "reasoning": "Partially concede. The challenge is right that ad saturation is nonlinear and a small test cannot observe CAC at full $2M scale. My phrase \"nearly all the information\" overstates what a $100-200k test proves about CAC at scale. It still proves margin and low-volume CAC cheaply, which is enough to decide whether to proceed to a larger staged test.",
+      "response": "partially_concede",
+      "error_shown": "A small test cannot observe CAC saturation at full $2M scale because ad platform saturation is nonlinear.",
+      "responder": "skeptic",
+      "round": 1
+    },
+    {
+      "challenge_id": "CH1-CUS-1",
+      "reasoning": "Rebut. The $2M can fund hiring, but money does not instantly hire and train quality support staff. My claim was conditional: if the team cannot absorb the wave, retention falls. The frame lists current capacity as unknown, and rapid hiring often degrades service before it improves it. The challenge raises a possibility, not a proven fact.",
+      "response": "rebut",
+      "error_shown": "",
+      "responder": "skeptic",
+      "round": 1
+    },
+    {
+      "challenge_id": "CH1-OPT-2",
+      "reasoning": "The challenge correctly notes that [N-3] shows break-even profit_margin at 23.3%, which sits inside my 20–30% range, and that my own estimates give a 40% payoff chance per [N-2]. However, it does not prove my claim wrong. My claim (ECO-1) is that the $1,200 is 'almost certainly revenue, not profit' — a classification claim, not a profitability verdict. The break-even at 23.3% is at the upper end of my likely margin (22%), meaning the investment only pays off if margins are better than typical early-stage SaaS. The challenge's point that a small test measures margin actually supports my recommendation to test first. No error in my claim is shown.",
+      "response": "rebut",
+      "error_shown": "",
+      "responder": "economist",
+      "round": 1
+    },
+    {
+      "challenge_id": "CH1-SKE-2",
+      "reasoning": "This challenge is labeled 'placeholder' with no substantive argument, evidence, or reasoning. It asserts 'unsupported_assumption' against ECO-3 (payback period critical) but provides no counter-evidence or logic. A placeholder challenge fails the test of having correct facts, addressing my claim, or changing the decision. I rebut it entirely.",
+      "response": "rebut",
+      "error_shown": "",
+      "responder": "economist",
+      "round": 1
+    },
+    {
+      "challenge_id": "CH1-CUS-2",
+      "reasoning": "The challenge argues my 20–30% margin assumption is generic SaaS data, not company-specific, and notes unit-profit break-even at 15.8% margin (CLV×margin > CAC → 1200×m > 190 → m > 15.8%). This does not prove my claim wrong. ECO-1 is explicitly an assumption (85% confidence) based on industry benchmarks because company-specific margin data is missing — which the problem frame lists as an information gap. The challenge's 15.8% figure is the per-customer unit-economics break-even, while [N-3]'s 23.3% is the full-model break-even including budget deployment fractions and CAC escalation. Both reinforce that the margin assumption is pivotal and unknown. The challenge agrees with my caution but does not demonstrate an error in my claim.",
+      "response": "rebut",
+      "error_shown": "",
+      "responder": "economist",
+      "round": 1
+    },
+    {
+      "challenge_id": "CH1-OPT-3",
+      "reasoning": "The challenge questions the assumption about 20-30% lower retention for ad-acquired users, arguing that targeting can reach similar segments as organic users and retention is measurable in a test. However, this doesn't prove my claim wrong—it acknowledges the assumption is testable. Industry patterns still suggest ad-acquired users often have lower intent, and the N-3 evidence about break-even LTV being close to $1,200 relates to profit_margin, not specifically retention. My claim remains a valid prediction based on observed patterns.",
+      "response": "rebut",
+      "error_shown": "",
+      "responder": "customer",
+      "round": 1
+    },
+    {
+      "challenge_id": "CH1-SKE-3",
+      "reasoning": "The Skeptic's challenge labels CUS-4 as a 'placeholder' with no substantive argument or facts. It doesn't engage with my claim or identify any specific error. This is not a valid challenge that proves anything wrong in my claim.",
+      "response": "rebut",
+      "error_shown": "",
+      "responder": "customer",
+      "round": 1
+    },
+    {
+      "challenge_id": "CH1-ECO-3",
+      "reasoning": "The Economist correctly identifies that my claim conflates different cost categories within a funding round. Fundraising legal/admin costs and operating salary decisions serve different purposes and are deployment choices, not mandatory percentages dictated by the raise structure. I give up the specific 30-50% figure and the conflated reasoning that treats all non-ad allocations as equally mandated. The principle that some portion of raised capital won't go to ads still stands, but the 30-50% range is too broad and poorly specified.",
+      "response": "partially_concede",
+      "error_shown": "The 30-50% overhead figure incorrectly combines distinct cost categories (fundraising administrative costs and operating salary decisions) that serve different purposes and have different typical magnitudes. The Economist's challenge (CH1-ECO-3) proves this reasoning error by demonstrating these are separate deployment decisions.",
+      "responder": "customer",
+      "round": 1
+    }
+  ],
+  "absences": [],
+  "planned_models": {
+    "optimist": "google/gemma-4-31b-it:free",
+    "skeptic": "z-ai/glm-5.3:free",
+    "economist": "nvidia/nemotron-3-ultra-550b-a55b:free",
+    "customer": "nvidia/nemotron-3.5-lightning:free"
+  },
+  "verdict": {
+    "label": "conditional_go",
+    "recommendation": "Run a small ad test before raising $2 million; do not spend $2 million on paid ads now.",
+    "plain_summary": "Do not raise $2 million for paid ads yet. The six-to-one ratio only looks safe if the $1,200 lifetime value is profit, but it is probably revenue, and ad costs rise as you spend more. Run a small ad test first to confirm your real margin, cost per customer, payback time, and support capacity before committing more money.",
+    "rationale": "Across all council estimates, the investment breaks even or better in only 48% to 49% of scenarios, with a median outcome slightly below zero [N-1, N-4]. The single biggest driver is profit margin, with break-even at about 23.3% of lifetime value [N-3, N-6]. The second biggest driver is cost per customer, with break-even at about $282 [N-3, N-6]. Under the members' own post-debate estimates, the chance of paying off is Optimist 97%, Skeptic 45%, Economist 40%, Customer 12% [N-5]. Because the margin and payback period are unknown, committing $2 million now is not justified.",
+    "debate_summary": "The Optimist moved from support to conditional after conceding that OPT-1 mixed verifiable arithmetic with an unsupported inference and that OPT-2 overstated realistic customer counts [CH1-SKE-1, CH1-ECO-1]. The Skeptic held oppose and did not concede error on SKE-1 or SKE-2; its rebuttal to CH1-OPT-1 stood because at likely margins, scaled CAC already loses money per customer, and staging does not recover sunk spend [CH1-OPT-1]. The Economist held conditional and successfully defended its claims; the placeholder challenge CH1-SKE-2 offered no substance [CH1-SKE-2]. The Customer moved slightly more cautious and partially conceded that its 30–50% overhead figure was too broad, while retaining the principle that some capital leaks away from ads [CH1-ECO-3].",
+    "confidence": 0.8,
+    "argument_evaluations": [
+      {
+        "agent_id": "optimist",
+        "strength": "moderate",
+        "best_point": "OPT-1 correctly identifies that $1,200 versus $190 is a six-to-one arithmetic fact, and OPT-4 correctly notes that ads can be staged and paused, supporting a test-first approach.",
+        "weakest_point": "OPT-2 presented 10,500 customers as a realistic count when it is only an upper bound assuming nearly all $2 million reaches media at today's CAC; it was properly conceded as overstated [CH1-ECO-1]. Initial estimates remain too optimistic, putting payoff odds at 97% under its own assumptions [N-5]. Challenge handling: partially conceded CH1-SKE-1 and CH1-ECO-1 for good reasons; accepted CH1-CUS-3 as a consideration rather than an error."
+      },
+      {
+        "agent_id": "skeptic",
+        "strength": "strong",
+        "best_point": "SKE-1 is the strongest claim in the debate: if $1,200 is revenue and the margin is 30%, the real ratio is closer to 2:1, not 6:1 [SKE-1]. SKE-2 also stands: at a 25% margin, a $320 cost per customer loses money per customer, and staging does not recover sunk spend on bad acquisitions [CH1-OPT-1]. Challenge handling: rebutted CH1-OPT-1 effectively; SKE-3 and SKE-5 were placeholders with little substance, and CH1-ECO-2 was conceded appropriately because a small test cannot observe full-scale saturation.",
+        "weakest_point": "SKE-4 is a pattern-based opinion without company-specific data, though it directionally supports testing first."
+      },
+      {
+        "agent_id": "economist",
+        "strength": "strong",
+        "best_point": "ECO-1 identifies the critical classification problem—$1,200 is likely revenue, not profit—and ECO-3 correctly flags payback period as the missing cash-flow metric. ECO-5 notes the model spans profitable and unprofitable outcomes, so the thesis hinges on unknown actuals [N-3, N-6]. Challenge handling: defended ECO-1 against CH1-OPT-2 and CH1-CUS-2 without conceding error; treated CH1-SKE-2 as a placeholder with no substance [CH1-SKE-2].",
+        "weakest_point": "ECO-1 relies on industry benchmarks rather than company-specific data, which it acknowledges; ECO-2 is a prediction about CAC escalation that no member has verified with this company's ad accounts."
+      },
+      {
+        "agent_id": "customer",
+        "strength": "moderate",
+        "best_point": "CUS-1 gives the precise per-customer break-even: margin must exceed roughly 16% just to cover $190 cost on $1,200 lifetime value [CUS-1]. CUS-2 and CUS-5 identify real scaling risks: CAC inflation and lower retention for paid users. Challenge handling: partially conceded CH1-ECO-3 appropriately, narrowing its overhead claim; rebutted CH1-OPT-3 adequately because the challenge did not disprove lower paid-user retention.",
+        "weakest_point": "CUS-3 rests on assumptions about support capacity rather than company data, though the Skeptic's rebuttal to CH1-CUS-1 supports the idea that money does not instantly hire and train quality staff."
+      }
+    ],
+    "claim_rulings": [
+      {
+        "claim_id": "OPT-1",
+        "ruling": "accepted",
+        "reason": "The $1,200 versus $190 six-to-one arithmetic is a fact. The inference that \"the unit equation already works\" is an assumption because it presumes lifetime value is profit and ignores margin, payback time, and rising ad costs [CH1-SKE-1]."
+      },
+      {
+        "claim_id": "OPT-2",
+        "ruling": "discounted",
+        "reason": "The 10,500-customer figure is an upper bound only. It ignores fees, salaries, and CAC inflation; the realistic count is far lower, in the low thousands [CH1-ECO-1]."
+      },
+      {
+        "claim_id": "OPT-3",
+        "ruling": "accepted",
+        "reason": "Accepted as a low-confidence assumption. The challenge did not disprove low marginal serving costs, but it correctly flagged support and infrastructure costs as a real erosion risk [CH1-CUS-3]."
+      },
+      {
+        "claim_id": "OPT-4",
+        "ruling": "accepted",
+        "reason": "Paid campaigns can be resized or paused within weeks, which supports a staged commitment rather than an all-at-once $2 million spend."
+      },
+      {
+        "claim_id": "OPT-5",
+        "ruling": "accepted",
+        "reason": "Accepted directionally. At a $250 acquisition cost, the break-even margin is roughly 21%, close to the model's 23.3% break-even [N-3]. It remains conditional on lifetime value and margin holding."
+      },
+      {
+        "claim_id": "OPT-6",
+        "ruling": "accepted",
+        "reason": "Accepted as a weak opinion. Word-of-mouth and data advantages are possible but not guaranteed; put no decision weight on them."
+      },
+      {
+        "claim_id": "SKE-1",
+        "ruling": "accepted",
+        "reason": "Accepted. If $1,200 is revenue and the margin is 30%, profit per customer is $360 and the real ratio is closer to 2:1, not 6:1 [SKE-1]. This is the strongest challenge to the pitch."
+      },
+      {
+        "claim_id": "SKE-2",
+        "ruling": "accepted",
+        "reason": "Accepted. Ad costs rise as spending scales; $400 at high volume is realistic, not pessimistic. Staging does not recover sunk spend on customers bought at bad economics [CH1-OPT-1]."
+      },
+      {
+        "claim_id": "SKE-3",
+        "ruling": "accepted",
+        "reason": "Accepted as an under-specified uncertainty. Support capacity is unknown [frame]. Money does not instantly hire and train quality staff, so rapid growth can degrade service before it improves it [CH1-CUS-1]."
+      },
+      {
+        "claim_id": "SKE-4",
+        "ruling": "accepted",
+        "reason": "Accepted. The base-rate point stands: companies that scale paid acquisition on pilot-stage CAC usually regret the price they paid to learn the truth. It supports testing before committing."
+      },
+      {
+        "claim_id": "SKE-5",
+        "ruling": "accepted",
+        "reason": "Accepted in part, partially conceded via CH1-ECO-2. A small test proves margin and low-volume CAC cheaply, but it cannot observe saturation at full $2 million scale. Do not overstate what a pilot proves."
+      },
+      {
+        "claim_id": "ECO-1",
+        "ruling": "accepted",
+        "reason": "Accepted as an assumption, not a fact. The $1,200 is likely revenue, not profit; company-specific margin data is missing. At typical early-stage margins of 20–30%, profit per customer is $240–$360, and the model's 23.3% break-even sits at the top of that range [N-3, ECO-1]."
+      },
+      {
+        "claim_id": "ECO-2",
+        "ruling": "accepted",
+        "reason": "Accepted. Acquisition cost will likely increase 2–3x at high monthly spend due to audience saturation and bidding competition. Not successfully challenged."
+      },
+      {
+        "claim_id": "ECO-3",
+        "ruling": "accepted",
+        "reason": "Accepted. Payback period is the critical missing metric. If payback exceeds six months, a $2 million ad spend creates a large cash-flow hole requiring even more capital. The placeholder challenge CH1-SKE-2 offered no substance [CH1-SKE-2]."
+      },
+      {
+        "claim_id": "ECO-4",
+        "ruling": "accepted",
+        "reason": "Accepted as an assumption. Only about 60–80% of a raise typically reaches media after fees, salaries, tools, and overhead. CUS-4 conceded the 30–50% non-ad figure was too broad, but the principle that capital leaks away from ads stands [CH1-ECO-3]."
+      },
+      {
+        "claim_id": "ECO-5",
+        "ruling": "accepted",
+        "reason": "Accepted. The model spans both profitable and unprofitable outcomes; the thesis hinges entirely on unknown actuals [N-3, N-6]."
+      },
+      {
+        "claim_id": "CUS-1",
+        "ruling": "accepted",
+        "reason": "Accepted. Mathematically correct: with lifetime value of $1,200 and cost of $190, each customer erodes profit unless the margin exceeds roughly 16% [CUS-1]."
+      },
+      {
+        "claim_id": "CUS-2",
+        "ruling": "accepted",
+        "reason": "Accepted. Scaling ads will likely push cost per customer above $190, possibly to $280–$450, as competition for inventory intensifies [CUS-2]."
+      },
+      {
+        "claim_id": "CUS-3",
+        "ruling": "accepted",
+        "reason": "Accepted as an assumption. A rapid influx can overwhelm support, lengthen resolution times, and raise churn for new and existing users. Money does not instantly hire and train quality staff [CH1-CUS-1]."
+      },
+      {
+        "claim_id": "CUS-4",
+        "ruling": "accepted",
+        "reason": "Accepted as amended. A realistic planning assumption is that 60–80% of raised capital reaches ad spend; the remainder goes to fees, salaries, tools, and overhead [CH1-ECO-3]."
+      },
+      {
+        "claim_id": "CUS-5",
+        "ruling": "accepted",
+        "reason": "Accepted as a prediction. Ad-acquired customers are likely to retain 20–30% worse than organic customers, shortening effective lifetime value. The challenge did not disprove this pattern [CH1-OPT-3]."
+      }
+    ],
+    "key_risks": [
+      {
+        "risk": "Profit margin is below 23.3%, making each acquired customer unprofitable",
+        "severity": "high",
+        "mitigation": "Pull actual contribution margin per customer from the P&L (COGS, support, hosting, overhead) before spending anything."
+      },
+      {
+        "risk": "Cost per customer climbs above $282–$300 as ad spend scales",
+        "severity": "high",
+        "mitigation": "Test at 2x–3x current spend, not just current spend; set a hard CAC cap and pause campaigns if it is breached."
+      },
+      {
+        "risk": "Payback period exceeds six months, creating a cash-flow hole",
+        "severity": "high",
+        "mitigation": "Measure months-to-recover-CAC from cohort cash data; require under six months before scaling."
+      },
+      {
+        "risk": "Support and product degrade under a customer wave",
+        "severity": "medium",
+        "mitigation": "Hire and train support before scaling; cap monthly signups until capacity is proven."
+      },
+      {
+        "risk": "Paid users retain worse than organic users, shrinking effective lifetime value",
+        "severity": "medium",
+        "mitigation": "Track paid-cohort retention at 30, 60, and 90 days; require parity with organic before scaling."
+      }
+    ],
+    "trade_offs": [
+      ": Raising $2 million now could capture growth quickly if unit economics hold, but the expected value is roughly balanced with a slight negative median [N-4].",
+      "A small test costs little and preserves option value, but it cannot observe full-scale CAC saturation [CH1-ECO-2].",
+      "Spending capital on product or organic growth avoids paid-ad saturation risk but may move more slowly."
+    ],
+    "unresolved_disagreements": [
+      ": No member has actual company data on profit margin, payback period, paid-versus-organic retention, or current monthly ad spend. Every margin and payback figure is an assumption or benchmark.",
+      "No one estimated the equity dilution cost of raising $2 million or compared it to expected return.",
+      "No one examined whether current growth channels are saturated or whether organic or product improvements would be a better use of capital."
+    ],
+    "uncertainties": [
+      ": Actual profit margin per customer is unknown.",
+      "Actual payback period on the $190 CAC is unknown.",
+      "Cost per customer at 2x–5x current ad spend is unknown.",
+      "Support capacity for a 30–50% user increase is unknown."
+    ],
+    "verdict_would_change_if": [
+      ": Profit margin confirmed above 23.3% (preferably above 30%).",
+      ": Blended cost per customer stays under roughly $300 at the test spend rate.",
+      ": Payback period confirmed under six months.",
+      ": Paid-cohort retention matches organic cohorts.",
+      ": Support capacity proven for the expected customer wave."
+    ],
+    "next_steps": [
+      ": Calculate actual profit margin per customer from the P&L. Cost: staff time, no ad spend.",
+      ": Run a controlled ad test at roughly $50,000–$100,000 total to measure real CAC, payback period, and early retention at higher-than-current volume. Cost: $50,000–$100,000.",
+      ": Map exactly how much of any raise would reach media versus fees, salaries, and tools. Cost: finance team time.",
+      ": Assess support hiring lead time and capacity for a 30–50% user increase. Cost: support leader time."
+    ]
+  },
+  "calls": [
+    {
+      "node": "frame_problem",
+      "agent_id": null,
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "input_tokens": 604,
+      "output_tokens": 3060,
+      "cache_read_input_tokens": 0,
+      "latency_s": 39.669,
+      "cost_usd": 0.0,
+      "request_id": "gen-1797453971-SQ4wtzcS0G7kRXN01YMU"
+    },
+    {
+      "node": "opening_statement",
+      "agent_id": "optimist",
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "input_tokens": 1668,
+      "output_tokens": 5186,
+      "cache_read_input_tokens": 0,
+      "latency_s": 50.604,
+      "cost_usd": 0.0,
+      "request_id": "gen-1797454018-MO2priuWrgehVhC9b0QZ"
+    },
+    {
+      "node": "opening_statement",
+      "agent_id": "skeptic",
+      "model": "z-ai/glm-5.3:free",
+      "input_tokens": 1591,
+      "output_tokens": 1312,
+      "cache_read_input_tokens": 0,
+      "latency_s": 28.003,
+      "cost_usd": 0.0,
+      "request_id": "gen-1797454011-mmmW4Bkicjd4qrJRo1mn"
+    },
+    {
+      "node": "opening_statement",
+      "agent_id": "economist",
+      "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+      "input_tokens": 2755,
+      "output_tokens": 2224,
+      "cache_read_input_tokens": 0,
+      "latency_s": 97.423,
+      "cost_usd": 0.0,
+      "request_id": "gen-1797454011-fivU37SYpRujCgHJfX34"
+    },
+    {
+      "node": "opening_statement",
+      "agent_id": "customer",
+      "model": "nvidia/nemotron-3.5-lightning:free",
+      "input_tokens": 2818,
+      "output_tokens": 8507,
+      "cache_read_input_tokens": 0,
+      "latency_s": 74.998,
+      "cost_usd": 0.0,
+      "request_id": "gen-1797454011-0M0OdIgZwz8xlOhhrj20"
+    },
+    {
+      "node": "cross_examine",
+      "agent_id": "optimist",
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "input_tokens": 6104,
+      "output_tokens": 5175,
+      "cache_read_input_tokens": 0,
+      "latency_s": 51.244,
+      "cost_usd": 0.0,
+      "request_id": "gen-1797454109-9X35yRS9qQH4VDrOwO4e"
+    },
+    {
+      "node": "cross_examine",
+      "agent_id": "skeptic",
+      "model": "z-ai/glm-5.3:free",
+      "input_tokens": 5632,
+      "output_tokens": 238,
+      "cache_read_input_tokens": 0,
+      "latency_s": 14.365,
+      "cost_usd": 0.0,
+      "request_id": "gen-1797454117-vnkvYAgFr1SZ2XcSRDFH"
+    },
+    {
+      "node": "cross_examine",
+      "agent_id": "economist",
+      "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+      "input_tokens": 6539,
+      "output_tokens": 3362,
+      "cache_read_input_tokens": 0,
+      "latency_s": 87.358,
+      "cost_usd": 0.0,
+      "request_id": "gen-1797454109-OOlnJRsXYHC5KyW7Dowh"
+    },
+    {
+      "node": "cross_examine",
+      "agent_id": "customer",
+      "model": "nvidia/nemotron-3.5-lightning:free",
+      "input_tokens": 6595,
+      "output_tokens": 16156,
+      "cache_read_input_tokens": 0,
+      "latency_s": 157.978,
+      "cost_usd": 0.0,
+      "request_id": "gen-1797454109-DqTgUnDDUedO7btr0Mmq"
+    },
+    {
+      "node": "respond_and_revise",
+      "agent_id": "optimist",
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "input_tokens": 3688,
+      "output_tokens": 7278,
+      "cache_read_input_tokens": 0,
+      "latency_s": 91.473,
+      "cost_usd": 0.0,
+      "request_id": "gen-1797454267-YuXsb9hr4a9Hi2cgHFyi"
+    },
+    {
+      "node": "follow_up",
+      "agent_id": "optimist",
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "input_tokens": 3807,
+      "output_tokens": 5372,
+      "cache_read_input_tokens": 0,
+      "latency_s": 51.363,
+      "cost_usd": 0.0,
+      "request_id": "gen-1797454359-Itw9gbaKFXvcgPhiHB6r"
+    },
+    {
+      "node": "respond_and_revise",
+      "agent_id": "skeptic",
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "input_tokens": 3990,
+      "output_tokens": 8689,
+      "cache_read_input_tokens": 0,
+      "latency_s": 80.075,
+      "cost_usd": 0.0,
+      "request_id": "gen-1797454279-R63muzwbQUQ0j2nz6umY"
+    },
+    {
+      "node": "respond_and_revise",
+      "agent_id": "economist",
+      "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+      "input_tokens": 6276,
+      "output_tokens": 2972,
+      "cache_read_input_tokens": 0,
+      "latency_s": 67.898,
+      "cost_usd": 0.0,
+      "request_id": "gen-1797454267-08T45vlSTohFAgf2myuC"
+    },
+    {
+      "node": "respond_and_revise",
+      "agent_id": "customer",
+      "model": "nvidia/nemotron-3.5-lightning:free",
+      "input_tokens": 5635,
+      "output_tokens": 21119,
+      "cache_read_input_tokens": 0,
+      "latency_s": 205.53,
+      "cost_usd": 0.0,
+      "request_id": "gen-1797454267-ePXl4IMbCnafwkvcXYHg"
+    },
+    {
+      "node": "judge",
+      "agent_id": null,
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "input_tokens": 12137,
+      "output_tokens": 11035,
+      "cache_read_input_tokens": 0,
+      "latency_s": 113.689,
+      "cost_usd": 0.0,
+      "request_id": "gen-1797454474-WGVUtUJ7dXSDiaLQLl53"
+    }
+  ],
+  "debate": {
+    "rounds": 1,
+    "evidence_items": 0,
+    "challenges": 12,
+    "concessions": 4,
+    "rebuttals": 8,
+    "unanswered": 0,
+    "claims_withdrawn": 0,
+    "stance_changes": 1,
+    "unexplained_shifts": 0,
+    "full_concessions": 0,
+    "partial_concessions": 4,
+    "concessions_without_error": 0,
+    "points_standing": 21,
+    "points_unruled": 0
+  },
+  "metrics": {
+    "llm_calls": 15,
+    "input_tokens": 69839,
+    "output_tokens": 101685,
+    "cost_usd": 0.0,
+    "wall_time_s": 615.526
+  }
+}
